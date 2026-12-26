@@ -335,5 +335,6 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const COMOVIA_ADMIN_WHATSAPP = '+6281200008899';
+export const COMOVIA_ADMIN_WHATSAPP = '+6283176996571';
+export const COMOVIA_ADMIN_PHONE_DISPLAY = '0831 7699 6571';
 export const COMOVIA_ADMIN_EMAIL = 'tunasbertumbuhgroup@gmail.com';

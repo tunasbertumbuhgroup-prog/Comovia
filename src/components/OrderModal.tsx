@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { X, MessageCircle, Bell, ShoppingBag, CheckCircle2 } from 'lucide-react';
+import { X, MessageCircle, Phone, Bell, ShoppingBag, CheckCircle2 } from 'lucide-react';
 import type { MarketDivision, OrderRecord, StockStatus } from '../types/domain';
 import {
+  buildTelUrl,
   buildWhatsAppUrl,
+  COMOVIA_ADMIN_PHONE_DISPLAY,
   COMOVIA_ADMIN_WHATSAPP,
   formatMoney,
   getStockCopy,
@@ -114,6 +116,7 @@ export const OrderModal: React.FC<Props> = ({ target, defaultBuyer, onClose, onS
         }`
       )
     : null;
+  const telHref = buildTelUrl(COMOVIA_ADMIN_WHATSAPP);
 
   return (
     <div
@@ -173,7 +176,16 @@ export const OrderModal: React.FC<Props> = ({ target, defaultBuyer, onClose, onS
                     className="inline-flex flex-1 items-center justify-center gap-2 rounded-sm bg-[#15803D] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#166534]"
                   >
                     <MessageCircle className="h-4 w-4" />
-                    <span>Konfirmasi via WhatsApp Admin</span>
+                    <span>WA ({COMOVIA_ADMIN_PHONE_DISPLAY})</span>
+                  </a>
+                )}
+                {telHref && (
+                  <a
+                    href={telHref}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-[#0E1525]/15 bg-[#FAF9F6] px-4 py-2.5 text-xs font-semibold text-[#0B1220] hover:bg-white"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-[#7A1F33]" />
+                    <span>Call</span>
                   </a>
                 )}
                 <button

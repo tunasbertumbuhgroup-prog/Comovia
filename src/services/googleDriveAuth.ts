@@ -1,12 +1,10 @@
-import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
-  getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   type User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { auth } from '../lib/firebase';
 
 /**
  * Deduplicated Google Workspace OAuth scopes (36 approved scopes) configured for this applet.
@@ -53,9 +51,6 @@ export const GOOGLE_DRIVE_SCOPES = [
 ] as const;
 
 export const GOOGLE_WORKSPACE_SCOPES = GOOGLE_DRIVE_SCOPES;
-
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
 for (const scope of GOOGLE_DRIVE_SCOPES) {

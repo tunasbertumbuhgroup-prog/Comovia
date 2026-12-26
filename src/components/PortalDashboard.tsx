@@ -4,6 +4,7 @@ import {
   LogOut,
   MessageCircle,
   Mail,
+  Phone,
   Upload,
   Package,
   Clock,
@@ -11,8 +12,10 @@ import {
 import type { OrderRecord, PortalUser, PublishedCatalogItem, RfqRecord } from '../types/domain';
 import {
   buildMailtoUrl,
+  buildTelUrl,
   buildWhatsAppUrl,
   COMOVIA_ADMIN_EMAIL,
+  COMOVIA_ADMIN_PHONE_DISPLAY,
   COMOVIA_ADMIN_WHATSAPP,
   formatMoney,
 } from '../utils/catalogPricing';
@@ -49,6 +52,7 @@ export const PortalDashboard: React.FC<Props> = ({
     COMOVIA_ADMIN_WHATSAPP,
     `Halo Admin COMOVIA, saya ${user.name} (${user.companyName} · ${isCustomer ? 'Pelanggan' : 'Mitra Eksternal'}).`
   );
+  const telAdmin = buildTelUrl(COMOVIA_ADMIN_WHATSAPP);
   const mailAdmin = buildMailtoUrl(
     COMOVIA_ADMIN_EMAIL,
     `Portal Inquiry — ${user.companyName}`,
@@ -112,7 +116,16 @@ export const PortalDashboard: React.FC<Props> = ({
                 className="inline-flex items-center gap-1.5 rounded-sm bg-[#15803D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#166534]"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span>Hubungi Admin (WA)</span>
+                <span>WA ({COMOVIA_ADMIN_PHONE_DISPLAY})</span>
+              </a>
+            )}
+            {telAdmin && (
+              <a
+                href={telAdmin}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-[#0E1525]/20 bg-[#FAF9F6] px-4 py-2 text-xs font-semibold text-[#0E1525] hover:bg-white"
+              >
+                <Phone className="h-3.5 w-3.5 text-[#7A1F33]" />
+                <span>Call {COMOVIA_ADMIN_PHONE_DISPLAY}</span>
               </a>
             )}
             {mailAdmin && (

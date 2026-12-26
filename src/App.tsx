@@ -196,7 +196,16 @@ function ComoviaApp() {
           setOrders(eco.orders);
         }
         if (Array.isArray(eco.connectedApps) && eco.connectedApps.length > 0) {
-          setConnectedApps(eco.connectedApps);
+          const freshWa = SEED_CONNECTED_APPS.find((a) => a.id === 'app-whatsapp');
+          setConnectedApps(
+            eco.connectedApps.map((app) =>
+              app.id === 'app-whatsapp' &&
+              app.endpointOrUrl.includes('6281200008899') &&
+              freshWa
+                ? freshWa
+                : app
+            )
+          );
         }
       }
       if (savedUser) {

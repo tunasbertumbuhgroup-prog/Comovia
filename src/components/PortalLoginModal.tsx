@@ -305,7 +305,7 @@ export const PortalLoginModal: React.FC<Props> = ({
             audience: 'internal',
             name: name.trim() || ROLE_PROFILES[internalRole].holderName,
             email: email.trim() || 'tunasbertumbuhgroup@gmail.com',
-            phone: phone.trim() || '+6281200008899',
+            phone: phone.trim() || '+6283176996571',
             companyName: companyName.trim() || 'PT. Tunas Bertumbuh Group',
             internalRole,
             signedInAt: new Date().toISOString(),

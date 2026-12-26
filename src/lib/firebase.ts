@@ -1,12 +1,38 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // Pass explicit firestoreDatabaseId (never rely on "(default)").
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Use experimentalForceLongPolling so WebChannel streaming never stalls for 10s behind
+// mobile proxies, CGNAT, or strict HTTP/2 inspection firewalls.
+const PROVISIONED_DB_ID = 'ai-studio-comoviaglobaltra-8417c66a-69a2-498d-9cff-bbfc9cdc0b27';
+const configWithDb = firebaseConfig as typeof firebaseConfig & { firestoreDatabaseId?: string };
+const targetDatabaseId = configWithDb.firestoreDatabaseId || PROVISIONED_DB_ID;
+
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      targetDatabaseId
+    );
+  } catch {
+    return getFirestore(app, targetDatabaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
 export const FIREBASE_CONSTRAINTS = {
@@ -76,15 +102,28 @@ export function handleFirestoreError(
 let connectionTested = false;
 
 export async function testConnection(): Promise<void> {
-  if (connectionTested) return;
+  if (connectionTested || typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    window.addEventListener(
+      'online',
+      () => {
+        void testConnection();
+      },
+      { once: true }
+    );
+    return;
+  }
   connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('the client is offline')) {
+      console.warn('Firestore connection check deferred while network reconnects:', msg);
     }
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}

@@ -7,6 +7,7 @@ import {
   Calculator,
   Box,
   MessageCircle,
+  Phone,
   ShoppingBag,
   FileText,
   Star,
@@ -28,7 +29,9 @@ import { HERO_LOGISTICS_IMAGE } from '../data/seedData';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getWorkspaceText } from '../i18n/workspaceText';
 import {
+  buildTelUrl,
   buildWhatsAppUrl,
+  COMOVIA_ADMIN_PHONE_DISPLAY,
   COMOVIA_ADMIN_WHATSAPP,
   formatMoney,
   getStockCopy,
@@ -164,6 +167,7 @@ export const PublicSite: React.FC<Props> = ({
     COMOVIA_ADMIN_WHATSAPP,
     'Halo Admin COMOVIA® (PT. Tunas Bertumbuh Group), saya ingin bertanya terkait produk, sampel, atau pemesanan.'
   );
+  const telAdminHref = buildTelUrl(COMOVIA_ADMIN_WHATSAPP);
 
   const jumpToRfq = (commodityId?: string) => {
     if (commodityId) setRfqCommodityId(commodityId);
@@ -222,16 +226,29 @@ export const PublicSite: React.FC<Props> = ({
                 <span>{currentUser ? 'Buka Portal Saya' : 'Masuk / Daftar Portal'}</span>
               </button>
             </div>
-            {waAdminHref && (
-              <a
-                href={waAdminHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 inline-flex w-fit items-center gap-2 text-xs font-medium text-[#DAC088] hover:text-white transition-colors"
-              >
-                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Hubungi Desk Komersial via WhatsApp →</span>
-              </a>
+            {(waAdminHref || telAdminHref) && (
+              <div className="mt-4 flex flex-wrap items-center gap-4 text-xs font-medium">
+                {waAdminHref && (
+                  <a
+                    href={waAdminHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-[#DAC088] hover:text-white transition-colors"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>WA Bisnis: {COMOVIA_ADMIN_PHONE_DISPLAY} →</span>
+                  </a>
+                )}
+                {telAdminHref && (
+                  <a
+                    href={telAdminHref}
+                    className="inline-flex items-center gap-1.5 text-[#CBD5E1] hover:text-white transition-colors"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-[#DAC088]" aria-hidden="true" />
+                    <span>Call {COMOVIA_ADMIN_PHONE_DISPLAY}</span>
+                  </a>
+                )}
+              </div>
             )}
 
             <div className="mt-10 grid grid-cols-3 gap-6 border-t border-white/10 pt-6 text-xs">
@@ -955,6 +972,26 @@ export const PublicSite: React.FC<Props> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-6 text-xs font-medium text-[#475569]">
+            {telAdminHref && (
+              <a
+                href={telAdminHref}
+                className="inline-flex items-center gap-1.5 text-[#0B1220] hover:text-[#7A1F33]"
+              >
+                <Phone className="h-3.5 w-3.5 text-[#7A1F33]" aria-hidden="true" />
+                <span>Call {COMOVIA_ADMIN_PHONE_DISPLAY}</span>
+              </a>
+            )}
+            {waAdminHref && (
+              <a
+                href={waAdminHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[#15803D] hover:underline"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>WA {COMOVIA_ADMIN_PHONE_DISPLAY}</span>
+              </a>
+            )}
             <a href="#commodities" className="hover:text-[#0B1220]">
               {t.nav.commodities}
             </a>
@@ -974,7 +1011,18 @@ export const PublicSite: React.FC<Props> = ({
       </footer>
 
       {/* Sticky Mobile Action Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-[#0E1525]/15 bg-white md:hidden shadow-[0_-4px_16px_rgba(11,18,32,0.08)]">
+      <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-[#0E1525]/15 bg-white md:hidden shadow-[0_-4px_16px_rgba(11,18,32,0.08)]">
+        {telAdminHref ? (
+          <a
+            href={telAdminHref}
+            className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold text-[#0B1220]"
+          >
+            <Phone className="h-4 w-4 text-[#7A1F33]" />
+            <span>Call</span>
+          </a>
+        ) : (
+          <span />
+        )}
         {waAdminHref ? (
           <a
             href={waAdminHref}

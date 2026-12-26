@@ -478,13 +478,13 @@ export const SEED_CONNECTED_APPS: ConnectedApp[] = [
   },
   {
     id: 'app-whatsapp',
-    name: 'WhatsApp Business Commercial Desk',
+    name: 'Call & WhatsApp Business Desk (0831 7699 6571)',
     category: 'messaging',
-    description: 'Kanal komunikasi cepat dengan buyer dan supplier (1 klik dari katalog publik & CRM).',
+    description: 'Kanal Call & WhatsApp Business resmi (0831 7699 6571) untuk buyer dan supplier.',
     status: 'external_linked',
-    endpointOrUrl: 'https://wa.me/6281200008899',
-    syncScope: 'CTA Publik · Follow-up CRM · Restock Alert',
-    ownerNote: 'Nomor WA Admin dapat diganti sesuai nomor resmi operasional perusahaan.',
+    endpointOrUrl: 'https://wa.me/6283176996571',
+    syncScope: 'Call / WA 0831 7699 6571 · Follow-up CRM · Restock Alert',
+    ownerNote: 'Nomor resmi Call / WhatsApp Bisnis operasional: 0831 7699 6571 (+62 831-7699-6571).',
     enabled: true,
   },
   {
