@@ -6,27 +6,30 @@ import {
   getFirestore,
   initializeFirestore,
   type Firestore,
+  type FirestoreSettings,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // Pass explicit firestoreDatabaseId (never rely on "(default)").
-// Use experimentalForceLongPolling so WebChannel streaming never stalls for 10s behind
-// mobile proxies, CGNAT, or strict HTTP/2 inspection firewalls.
+// Disable Fetch streaming (buffering proxies/CDNs break WebChannel chunked streams)
+// and enable automatic long-polling detection for restricted networks.
 const PROVISIONED_DB_ID = 'ai-studio-comoviaglobaltra-8417c66a-69a2-498d-9cff-bbfc9cdc0b27';
 const configWithDb = firebaseConfig as typeof firebaseConfig & { firestoreDatabaseId?: string };
 const targetDatabaseId = configWithDb.firestoreDatabaseId || PROVISIONED_DB_ID;
 
+type ExtendedFirestoreSettings = FirestoreSettings & {
+  useFetchStreams?: boolean;
+};
+
 function createFirestoreInstance(): Firestore {
+  const settings: ExtendedFirestoreSettings = {
+    experimentalAutoDetectLongPolling: true,
+    useFetchStreams: false,
+  };
   try {
-    return initializeFirestore(
-      app,
-      {
-        experimentalForceLongPolling: true,
-      },
-      targetDatabaseId
-    );
+    return initializeFirestore(app, settings, targetDatabaseId);
   } catch {
     return getFirestore(app, targetDatabaseId);
   }
@@ -124,6 +127,21 @@ export async function testConnection(): Promise<void> {
   }
 }
 
+function scheduleConnectionCheck() {
+  const run = () => {
+    void testConnection();
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 2500 });
+  } else {
+    window.setTimeout(run, 1200);
+  }
+}
+
 if (typeof window !== 'undefined') {
-  void testConnection();
+  if (document.readyState === 'complete') {
+    scheduleConnectionCheck();
+  } else {
+    window.addEventListener('load', scheduleConnectionCheck, { once: true });
+  }
 }

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TRADE_HUBS } from './TradeMap2DFallback';
 import { HeroArcVector2D } from './HeroArcVector2D';
 
@@ -131,75 +130,78 @@ export const HeroArcGlobe3D: React.FC<Props> = ({ activeHubId }) => {
       return;
     }
 
-    let width = Math.max(container.clientWidth, 300);
-    let height = Math.max(container.clientHeight, 300);
+    let cleanupScene: (() => void) | null = null;
+    let initRaf = requestAnimationFrame(() => {
+      initRaf = 0;
+      if (!container) return;
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf4f2ed);
+      let width = Math.max(container.clientWidth, 300);
+      let height = Math.max(container.clientHeight, 300);
 
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
-    camera.position.set(0, 0.08, width < 520 ? 8.85 : 8.15);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf4f2ed);
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'default',
-      });
-    } catch {
-      setFallbackActive(true);
-      return;
-    }
+      const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
+      camera.position.set(0, 0.08, width < 520 ? 8.85 : 8.15);
 
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height);
-    renderer.shadowMap.enabled = false;
-    container.appendChild(renderer.domElement);
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          powerPreference: 'default',
+        });
+      } catch {
+        setFallbackActive(true);
+        return;
+      }
 
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      setFallbackActive(true);
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = false;
+      container.appendChild(renderer.domElement);
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        setFallbackActive(true);
+      };
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
-    // Soft daylight gallery lighting rig
-    const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.85);
-    keyLight.position.set(4.5, 4.5, 5.5);
-    scene.add(keyLight);
+      // Soft daylight gallery lighting rig (avoids synchronous PMREM cube-map stalls on boot)
+      const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.9);
+      keyLight.position.set(4.5, 4.5, 5.5);
+      scene.add(keyLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8d3c9, 1.05);
-    scene.add(hemiLight);
+      const fillLight = new THREE.DirectionalLight(0xfaf9f6, 0.75);
+      fillLight.position.set(-4.0, 2.0, 3.5);
+      scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x6b1d2f, 0.45);
-    rimLight.position.set(-5, -1, -4);
-    scene.add(rimLight);
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8d3c9, 1.25);
+      scene.add(hemiLight);
 
-    // Composite Architectural Sculpture
-    const globeGroup = new THREE.Group();
-    // Oriented to center Nusantara & global export lanes gracefully
-    globeGroup.rotation.y = -3.38;
-    globeGroup.rotation.x = 0.12;
-    scene.add(globeGroup);
+      const rimLight = new THREE.DirectionalLight(0x6b1d2f, 0.5);
+      rimLight.position.set(-5, -1, -4);
+      scene.add(rimLight);
+
+      // Composite Architectural Sculpture
+      const globeGroup = new THREE.Group();
+      // Oriented to center Nusantara & global export lanes gracefully
+      globeGroup.rotation.y = -3.38;
+      globeGroup.rotation.x = 0.12;
+      scene.add(globeGroup);
 
     const worldTex = createWarmArchitecturalWorldTexture();
-    worldTex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+    worldTex.anisotropy = isSoftwareGl ? 1 : Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
 
     // 1. Matte travertine/porcelain primary globe sphere
-    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 48, 36);
+    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, isSoftwareGl ? 36 : 48, isSoftwareGl ? 24 : 36);
     const earthMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: worldTex,
       roughness: 0.88,
       metalness: 0.04,
-      envMapIntensity: 0.35,
     });
     globeGroup.add(new THREE.Mesh(earthGeo, earthMat));
 
@@ -474,7 +476,7 @@ export const HeroArcGlobe3D: React.FC<Props> = ({ activeHubId }) => {
     }
     tick();
 
-    return () => {
+    cleanupScene = () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
@@ -503,11 +505,16 @@ export const HeroArcGlobe3D: React.FC<Props> = ({ activeHubId }) => {
       pulseGeo.dispose();
       pulseMat.dispose();
       disposableArcs.forEach((d) => d.dispose());
-      envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+    };
+    });
+
+    return () => {
+      if (initRaf) cancelAnimationFrame(initRaf);
+      cleanupScene?.();
     };
   }, [activeHubId]);
 
