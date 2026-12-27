@@ -10,10 +10,11 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Cloud, Loader2, LogOut, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Cloud, Loader2, LogOut, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import {
   auth,
   db,
@@ -31,6 +32,7 @@ interface CloudNote {
   title: string;
   content: string;
   category: NoteCategory;
+  updatedMillis?: number;
 }
 
 export const CloudNotesPanel: React.FC = () => {
@@ -44,6 +46,7 @@ export const CloudNotesPanel: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -62,27 +65,51 @@ export const CloudNotesPanel: React.FC = () => {
       setErrorMsg(null);
       const path = `users/${uid}/notes`;
       try {
-        const q = query(
-          collection(db, path),
-          where('ownerId', '==', uid),
-          orderBy('updatedAt', 'desc'),
-          limit(30)
-        );
-        const snap = await getDocs(q);
-        setNotes(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              ownerId: String(data.ownerId ?? uid),
-              title: String(data.title ?? ''),
-              content: String(data.content ?? ''),
-              category: (FIREBASE_CONSTRAINTS.noteCategories.includes(data.category)
-                ? data.category
-                : 'general') as NoteCategory,
-            };
-          })
-        );
+        let snap;
+        try {
+          const qWithOrder = query(
+            collection(db, path),
+            where('ownerId', '==', uid),
+            orderBy('updatedAt', 'desc'),
+            limit(30)
+          );
+          snap = await getDocs(qWithOrder);
+        } catch (orderErr) {
+          const msg = orderErr instanceof Error ? orderErr.message : String(orderErr);
+          if (msg.includes('requires an index') || msg.includes('FAILED_PRECONDITION')) {
+            const qFallback = query(
+              collection(db, path),
+              where('ownerId', '==', uid),
+              limit(50)
+            );
+            snap = await getDocs(qFallback);
+          } else {
+            throw orderErr;
+          }
+        }
+
+        const mapped: CloudNote[] = snap.docs.map((d) => {
+          const data = d.data();
+          const updatedMillis =
+            typeof data.updatedAt?.toMillis === 'function'
+              ? data.updatedAt.toMillis()
+              : typeof data.createdAt?.toMillis === 'function'
+              ? data.createdAt.toMillis()
+              : 0;
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId ?? uid),
+            title: String(data.title ?? ''),
+            content: String(data.content ?? ''),
+            category: (FIREBASE_CONSTRAINTS.noteCategories.includes(data.category)
+              ? data.category
+              : 'general') as NoteCategory,
+            updatedMillis,
+          };
+        });
+
+        mapped.sort((a, b) => (b.updatedMillis || 0) - (a.updatedMillis || 0));
+        setNotes(mapped);
       } catch (err) {
         setErrorMsg(
           isId
@@ -104,6 +131,7 @@ export const CloudNotesPanel: React.FC = () => {
   useEffect(() => {
     if (!authReady || !user) {
       setNotes([]);
+      setEditingNoteId(null);
       return;
     }
     void loadNotes(user.uid);
@@ -147,7 +175,22 @@ export const CloudNotesPanel: React.FC = () => {
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const startEdit = (note: CloudNote) => {
+    setEditingNoteId(note.id);
+    setTitle(note.title);
+    setContent(note.content);
+    setCategory(note.category);
+    setErrorMsg(null);
+  };
+
+  const cancelEdit = () => {
+    setEditingNoteId(null);
+    setTitle('');
+    setContent('');
+    setCategory('general');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     const cleanTitle = title.trim().slice(0, FIREBASE_CONSTRAINTS.noteTitleMaxLength);
@@ -156,33 +199,60 @@ export const CloudNotesPanel: React.FC = () => {
 
     setSaving(true);
     setErrorMsg(null);
-    const path = `users/${user.uid}/notes`;
-    try {
-      await addDoc(collection(db, path), {
-        ownerId: user.uid,
-        title: cleanTitle,
-        content: cleanContent,
-        category,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setTitle('');
-      setContent('');
-      await loadNotes(user.uid);
-    } catch (err) {
-      setErrorMsg(isId ? 'Gagal menyimpan catatan ke cloud.' : 'Failed to save cloud note.');
+
+    if (editingNoteId) {
+      const path = `users/${user.uid}/notes/${editingNoteId}`;
       try {
-        handleFirestoreError(err, OperationType.CREATE, path);
-      } catch {
-        // logged structurally
+        await updateDoc(doc(db, path), {
+          title: cleanTitle,
+          content: cleanContent,
+          category,
+          updatedAt: serverTimestamp(),
+        });
+        cancelEdit();
+        await loadNotes(user.uid);
+      } catch (err) {
+        setErrorMsg(isId ? 'Gagal memperbarui catatan di cloud.' : 'Failed to update cloud note.');
+        try {
+          handleFirestoreError(err, OperationType.UPDATE, path);
+        } catch {
+          // logged structurally
+        }
+      } finally {
+        setSaving(false);
       }
-    } finally {
-      setSaving(false);
+    } else {
+      const path = `users/${user.uid}/notes`;
+      try {
+        await addDoc(collection(db, path), {
+          ownerId: user.uid,
+          title: cleanTitle,
+          content: cleanContent,
+          category,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        setTitle('');
+        setContent('');
+        await loadNotes(user.uid);
+      } catch (err) {
+        setErrorMsg(isId ? 'Gagal menyimpan catatan ke cloud.' : 'Failed to save cloud note.');
+        try {
+          handleFirestoreError(err, OperationType.CREATE, path);
+        } catch {
+          // logged structurally
+        }
+      } finally {
+        setSaving(false);
+      }
     }
   };
 
   const handleDelete = async (noteId: string) => {
     if (!user) return;
+    if (editingNoteId === noteId) {
+      cancelEdit();
+    }
     const path = `users/${user.uid}/notes/${noteId}`;
     setErrorMsg(null);
     try {
@@ -261,7 +331,20 @@ export const CloudNotesPanel: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <form onSubmit={handleCreate} className="space-y-3 lg:col-span-5">
+          <form onSubmit={handleSubmit} className="space-y-3 lg:col-span-5">
+            {editingNoteId && (
+              <div className="flex items-center justify-between rounded-sm bg-[#7A1F33]/5 border border-[#7A1F33]/20 px-3 py-1.5 text-xs text-[#7A1F33]">
+                <span className="font-semibold">{isId ? 'Mengedit Catatan' : 'Editing Note'}</span>
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5A5A60] hover:text-[#1C1C1E]"
+                >
+                  <X className="h-3 w-3" />
+                  <span>{isId ? 'Batal' : 'Cancel'}</span>
+                </button>
+              </div>
+            )}
             <input
               required
               maxLength={FIREBASE_CONSTRAINTS.noteTitleMaxLength}
@@ -289,14 +372,39 @@ export const CloudNotesPanel: React.FC = () => {
               placeholder={isId ? 'Tulis catatan penting di sini…' : 'Write note content…'}
               className="w-full rounded-sm border border-[#0E1525]/20 px-3 py-2 text-xs"
             />
-            <button
-              type="submit"
-              disabled={saving || !title.trim() || !content.trim()}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-sm bg-[#7A1F33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#932A41] disabled:opacity-50"
-            >
-              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-              <span>{isId ? 'Simpan ke Cloud' : 'Save to Cloud'}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={saving || !title.trim() || !content.trim()}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-sm bg-[#7A1F33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#932A41] disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : editingNoteId ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {editingNoteId
+                    ? isId
+                      ? 'Perbarui Catatan'
+                      : 'Update Note'
+                    : isId
+                    ? 'Simpan ke Cloud'
+                    : 'Save to Cloud'}
+                </span>
+              </button>
+              {editingNoteId && (
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="rounded-sm border border-[#0E1525]/20 px-3 py-2 text-xs font-medium text-[#475569] hover:bg-[#F5F6F8]"
+                >
+                  {isId ? 'Batal' : 'Cancel'}
+                </button>
+              )}
+            </div>
           </form>
 
           <div className="space-y-2 lg:col-span-7">
@@ -328,14 +436,26 @@ export const CloudNotesPanel: React.FC = () => {
                       </p>
                       <p className="whitespace-pre-wrap text-[11px] text-[#475569]">{n.content}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(n.id)}
-                      className="rounded-sm border border-red-200 p-1.5 text-red-700 hover:bg-red-50"
-                      title={isId ? 'Hapus catatan' : 'Delete note'}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(n)}
+                        className="rounded-sm border border-[#0E1525]/15 p-1.5 text-[#0E1525] hover:bg-[#F5F6F8]"
+                        title={isId ? 'Edit catatan' : 'Edit note'}
+                        aria-label={isId ? 'Edit catatan' : 'Edit note'}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(n.id)}
+                        className="rounded-sm border border-red-200 p-1.5 text-red-700 hover:bg-red-50"
+                        title={isId ? 'Hapus catatan' : 'Delete note'}
+                        aria-label={isId ? 'Hapus catatan' : 'Delete note'}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -346,3 +466,4 @@ export const CloudNotesPanel: React.FC = () => {
     </section>
   );
 };
+
