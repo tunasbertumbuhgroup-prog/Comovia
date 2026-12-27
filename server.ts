@@ -101,6 +101,7 @@ async function startServer() {
   const catalogExtractLimiter = createSlidingRateLimiter({ maxRequests: 8, windowMs: 60_000 });
   const catalogResearchLimiter = createSlidingRateLimiter({ maxRequests: 12, windowMs: 60_000 });
   const gasRateLimiter = createSlidingRateLimiter({ maxRequests: 20, windowMs: 60_000 });
+  const conciergeRateLimiter = createSlidingRateLimiter({ maxRequests: 18, windowMs: 60_000 });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -426,6 +427,158 @@ async function startServer() {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Gemini API request failed.';
       res.status(502).json({ error: message });
+    }
+  });
+
+  // Public Grounded AI Concierge for Web Visitors & Institutional Buyers
+  app.post('/api/concierge/ask', async (req, res) => {
+    const ip = req.ip || req.socket.remoteAddress || 'anon';
+    const decision = conciergeRateLimiter.check(`concierge:${ip}`);
+    if (!decision.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: 'Rate limit exceeded for AI Concierge. Please wait a moment before sending another inquiry.',
+      });
+      return;
+    }
+
+    const { query, language = 'en' } = req.body ?? {};
+    if (!query || typeof query !== 'string' || !query.trim()) {
+      res.status(400).json({ ok: false, error: 'Inquiry query is required.' });
+      return;
+    }
+
+    const cleanQuery = query.trim().slice(0, 800);
+    const isId = String(language).toLowerCase().startsWith('id');
+    const apiKey = process.env.GEMINI_API_KEY;
+
+    const companyFacts = [
+      'Master Brand: COMOVIA',
+      'Corporate Parent: PT. TUNAS BERTUMBUH GROUP',
+      'Managing Director & Contacts: tunasbertumbuhgroup@gmail.com, WhatsApp +6283176996571',
+      'Origin Hubs: Mount Muria (Kudus/Jepara), Banyumas & Kulon Progo, Minahasa & Bitung, Central/East Java Kiln Hubs',
+      'Export Loading Ports: Tanjung Emas (IDSRG Semarang), Tanjung Perak (IDSUB Surabaya), Bitung (IDBIT Sulawesi)',
+      'Primary Export Commodities:',
+      '1. Muria Green Coffee: Arabica & Robusta, SNI Grade 1, Screen 16/18, Moisture <= 12.5%, Defect max 11, GrainPro jute.',
+      '2. Organic Coconut Blossom Sugar: 14-18 mesh, Moisture <= 2.0%, Multi-wall Kraft bags.',
+      '3. Virgin Coconut Oil: Cold-Pressed, Lauric 47-53%, Free Fatty Acid <= 0.1%, Moisture <= 0.1%, IBC/Drums.',
+      '4. Charcoal Briquettes: Fixed carbon >= 80%, White ash <= 2.2%, 25/26mm cube, Moisture <= 5%.',
+      '5. White Copra: Moisture <= 6%, Oil content >= 65%, indirect solar-tunnel dried.',
+      'Incoterms Supported: EXW, FOB (Semarang/Surabaya/Bitung), CIF (Rotterdam, Dubai, Tokyo, Singapore, US ports).',
+      'Mandatory Governance: Never invent prices or shipping freight quotes; explain that prices vary by harvest season and destination, and prompt the user to request an official RFQ. Never fabricate certificates or dates.',
+      'Commercial Disclaimer: All contracts and delivery commitments require formal human executive approval from PT. TUNAS BERTUMBUH GROUP.',
+    ].join('\n');
+
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      const qLower = cleanQuery.toLowerCase();
+      let reply = '';
+      const highlights: string[] = [];
+
+      if (qLower.includes('kopi') || qLower.includes('coffee')) {
+        reply = isId
+          ? 'COMOVIA menyediakan Kopi Hijau Vulkanik Gunung Muria (Jepara/Kudus) varietas Arabika & Robusta Fine. Diproses dengan standar SNI Grade 1, Screen 16/18, batas kadar air maks 12.5%, serta dikemas dalam karung jute GrainPro kedap udara (60 kg) via Pelabuhan Tanjung Emas (IDSRG).'
+          : 'COMOVIA supplies Mount Muria Volcanic Green Coffee (Arabica & Fine Robusta) sourced from Central Java volcanic slopes. Calibrated to SNI Grade 1, Screen 16/18, moisture <= 12.5%, and hermetically packed in 60 kg GrainPro jute bags dispatched through Tanjung Emas (IDSRG).';
+        highlights.push('SNI Grade 1 · Screen 16/18', 'Moisture <= 12.5%', 'MOQ 18 MT (1 FCL 20ft)');
+      } else if (qLower.includes('gula') || qLower.includes('sugar')) {
+        reply = isId
+          ? 'Gula Kelapa Organik COMOVIA disadap harian dari sentra Banyumas & Kulon Progo, dikristalisasi pada suhu terkontrol dan diayak pada mesh 14–18 dengan kadar air maks 2.0% untuk mencegah penggumpalan selama transit laut. Dikemas dalam karung Multi-Wall Kraft 25 kg.'
+          : 'COMOVIA Organic Coconut Blossom Sugar is harvested daily in Banyumas & Kulon Progo, magnetic-sieved at 14–18 mesh with moisture <= 2.0% to prevent transit caking, packaged in 25 kg multi-wall Kraft bags.';
+        highlights.push('Mesh 14–18 Granulation', 'Moisture <= 2.0%', 'MOQ 10 MT');
+      } else if (qLower.includes('vco') || qLower.includes('oil') || qLower.includes('minyak')) {
+        reply = isId
+          ? 'Virgin Coconut Oil (VCO) COMOVIA diproses cold-pressed mekanis tanpa pemutih kimia dari kelapa segar Minahasa & Bitung, Sulawesi Utara. Mengandung asam laurat 47%–53%, asam lemak bebas (FFA) <= 0.1%, dikirim dalam drum atau IBC 1.000 L.'
+          : 'COMOVIA Cold-Pressed Virgin Coconut Oil is mechanically centrifuged from fresh coconuts in Minahasa & Bitung, North Sulawesi. Tested for Lauric Acid 47%–53% and FFA <= 0.1%, exported in 1,000 L IBC or steel drums.';
+        highlights.push('Lauric C12:0 47%–53%', 'FFA <= 0.1%', 'MOQ 5 MT');
+      } else if (qLower.includes('briket') || qLower.includes('charcoal') || qLower.includes('briquette')) {
+        reply = isId
+          ? 'Briket Tempurung Kelapa COMOVIA diproduksi di sentra kiln Jawa dengan fixed carbon min 80%, abu putih maks 2.2%, dan waktu bakar 2.5+ jam. Diuji jatuh dan bebas bau untuk kebutuhan shisha/BBQ ekspor via Surabaya (IDSUB).'
+          : 'COMOVIA Coconut Shell Charcoal Briquettes feature fixed carbon >= 80%, white ash <= 2.2%, 2.5+ hours burning duration, and drop-tested density for export transit dispatched via Tanjung Perak (IDSUB).';
+        highlights.push('Fixed Carbon >= 80%', 'White Ash <= 2.2%', 'MOQ 18 MT (FCL 20ft)');
+      } else {
+        reply = isId
+          ? 'Selamat datang di COMOVIA, merk komersial global dari PT. TUNAS BERTUMBUH GROUP. Kami memfasilitasi ekspor komoditas unggulan Indonesia: Kopi Gunung Muria, Gula Kelapa Banyumas, Virgin Coconut Oil Sulawesi, Briket Tempurung Kelapa, dan Kopra Putih. Silakan sampaikan spesifikasi atau ajukan RFQ kontainer resmi.'
+          : 'Welcome to COMOVIA, the global commercial brand of PT. TUNAS BERTUMBUH GROUP. We facilitate institutional export of verified Indonesian commodities: Mount Muria Coffee, Organic Coconut Sugar, Virgin Coconut Oil, Coconut Shell Briquettes, and White Copra. Feel free to ask about specifications, origins, or submit an official RFQ.';
+        highlights.push('PT. TUNAS BERTUMBUH GROUP', 'Origins: Java & Sulawesi', 'EXW, FOB, CIF Supported');
+      }
+
+      res.json({
+        ok: true,
+        model: 'grounded-rules-engine',
+        reply,
+        keyHighlights: highlights,
+        suggestedActions: [
+          { label: isId ? 'Ajukan RFQ Kontainer' : 'Submit RFQ', path: '/contact' },
+          { label: isId ? 'Lihat Spesifikasi Komoditas' : 'View Specifications', path: '/commodities' },
+        ],
+        disclaimer: isId
+          ? 'Seluruh komitmen komersial dan kontrak resmi memerlukan persetujuan eksekutif PT. TUNAS BERTUMBUH GROUP.'
+          : 'All commercial commitments and contract terms require human executive approval from PT. TUNAS BERTUMBUH GROUP.',
+      });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction: [
+          'You are the official AI Trade Concierge for COMOVIA, a Brand of PT. TUNAS BERTUMBUH GROUP.',
+          `Respond in language code "${isId ? 'id' : 'en'}".`,
+          'Verified Corporate Knowledge:',
+          companyFacts,
+          'Rules:',
+          '- NEVER invent fixed prices or speculative freight charges! Instruct buyers to request an RFQ for live FOB/CIF quotations.',
+          '- Never fabricate certifications, dates, or non-existent partnerships.',
+          '- Maintain a prestigious, polite, minimalist, institutional tone.',
+          '- Provide concise JSON output matching the required schema.',
+        ].join('\n'),
+        input: cleanQuery,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              keyHighlights: { type: 'array', items: { type: 'string' } },
+              suggestedActions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string' },
+                    path: { type: 'string' },
+                  },
+                  required: ['label', 'path'],
+                },
+              },
+              disclaimer: { type: 'string' },
+            },
+            required: ['reply', 'keyHighlights', 'suggestedActions', 'disclaimer'],
+          },
+        },
+      });
+
+      const raw = interaction.output_text?.trim();
+      if (!raw) {
+        res.status(502).json({ ok: false, error: 'Empty response from Concierge AI.' });
+        return;
+      }
+
+      const parsed = JSON.parse(raw);
+      res.json({
+        ok: true,
+        model: 'gemini-helium',
+        ...parsed,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Concierge request failed.';
+      res.status(502).json({ ok: false, error: msg });
     }
   });
 

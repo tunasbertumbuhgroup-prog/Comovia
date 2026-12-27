@@ -3,6 +3,8 @@ import { X, ArrowRight, Calculator, ShieldAlert } from 'lucide-react';
 import type { CommoditySpec } from '../types/domain';
 import { CommodityImage } from './CommodityImage';
 
+import { UnifiedCommodityViewer } from './catalog/UnifiedCommodityViewer';
+
 interface Props {
   commodity: CommoditySpec | null;
   onClose: () => void;
@@ -29,7 +31,7 @@ export const ProductDetailModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#070C16]/75 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#070C16]/80 p-3 sm:p-5 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={`${commodity.name} specifications`}
@@ -37,27 +39,22 @@ export const ProductDetailModal: React.FC<Props> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative my-auto w-full max-w-4xl overflow-hidden rounded-sm border border-[#E5E2DC] bg-white text-[#1C1C1E] shadow-2xl">
+      <div className="relative my-auto w-full max-w-5xl overflow-hidden rounded-sm border border-[#E5E2DC] bg-white text-[#1C1C1E] shadow-2xl">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close product specification"
-          className="absolute right-4 top-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-sm bg-[#1C1C1E]/85 text-[#FAF9F6] hover:bg-[#6B1D2F] transition-colors"
+          className="absolute right-4 top-4 z-20 inline-flex h-9 w-9 items-center justify-center rounded-sm bg-[#1C1C1E]/90 text-[#FAF9F6] hover:bg-[#6B1D2F] transition-colors"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-          <div className="md:col-span-5 bg-[#F4F2ED]">
-            <CommodityImage
-              src={commodity.imageUrl}
-              alt={commodity.name}
-              title={commodity.shortName}
-              className="h-64 w-full object-cover md:h-full"
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-6 bg-[#070C16]">
+            <UnifiedCommodityViewer commodity={commodity} />
           </div>
 
-          <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-between">
+          <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between">
             <div>
               <p className="text-xs font-medium text-[#5A5A60]">
                 {commodity.recordId} <span aria-hidden="true">·</span> {commodity.origin}
