@@ -5,7 +5,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import { getApp, getApps, initializeApp, type App as FirebaseAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import { isValidAppsScriptUrl, normalizeAppsScriptUrl } from './src/utils/appsScriptUrl';
+import {
+  createSlidingRateLimiter,
+  extractBearerToken,
+  shouldAttachAppsScriptSecret,
+} from './src/utils/serverSecurity';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,13 +20,87 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+interface FirebaseAppletConfig {
+  projectId?: string;
+}
+
+function loadFirebaseProjectId(): string | null {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (!fs.existsSync(configPath)) return null;
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirebaseAppletConfig;
+    const pid = typeof raw.projectId === 'string' ? raw.projectId.trim() : '';
+    if (!pid || pid === 'remixed-project-id') return null;
+    return pid;
+  } catch {
+    return null;
+  }
+}
+
+let adminApp: FirebaseAdminApp | null = null;
+const firebaseProjectId = loadFirebaseProjectId();
+if (firebaseProjectId) {
+  adminApp = getApps().length > 0 ? getApp() : initializeApp({ projectId: firebaseProjectId });
+}
+
+interface AuthenticatedRequest extends express.Request {
+  firebaseUser?: DecodedIdToken;
+}
+
+async function requireFirebaseAuth(
+  req: AuthenticatedRequest,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  if (!adminApp) {
+    res.status(503).json({
+      ok: false,
+      code: 'AUTH_NOT_CONFIGURED',
+      error: 'Firebase authentication verification is not configured on the server.',
+    });
+    return;
+  }
+
+  const token = extractBearerToken(req.headers.authorization);
+  if (!token) {
+    res.status(401).json({
+      ok: false,
+      code: 'AUTH_REQUIRED',
+      error: 'Sign in with a verified Firebase account to access this endpoint.',
+    });
+    return;
+  }
+
+  try {
+    const decoded = await getAdminAuth(adminApp).verifyIdToken(token);
+    if (decoded.email_verified !== true) {
+      res.status(403).json({
+        ok: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        error: 'Verify your email address before accessing internal API services.',
+      });
+      return;
+    }
+    req.firebaseUser = decoded;
+    next();
+  } catch {
+    res.status(401).json({
+      ok: false,
+      code: 'INVALID_TOKEN',
+      error: 'Your authentication session is invalid or expired. Please sign in again.',
+    });
+  }
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   app.use(express.json({ limit: '15mb' }));
 
-  // Simple in-memory rate limit per IP for the AI endpoint
-  const requestCounts = new Map<string, { count: number; resetAt: number }>();
+  const agentRateLimiter = createSlidingRateLimiter({ maxRequests: 12, windowMs: 60_000 });
+  const catalogExtractLimiter = createSlidingRateLimiter({ maxRequests: 8, windowMs: 60_000 });
+  const catalogResearchLimiter = createSlidingRateLimiter({ maxRequests: 12, windowMs: 60_000 });
+  const gasRateLimiter = createSlidingRateLimiter({ maxRequests: 20, windowMs: 60_000 });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -44,7 +125,7 @@ async function startServer() {
     return null;
   };
 
-  app.get('/api/gas/status', (_req, res) => {
+  app.get('/api/gas/status', requireFirebaseAuth, (_req, res) => {
     const envUrl = normalizeAppsScriptUrl(process.env.APPS_SCRIPT_GATEWAY_URL || '');
     res.json({
       configured: Boolean(envUrl),
@@ -52,7 +133,16 @@ async function startServer() {
     });
   });
 
-  app.post('/api/gas/test', async (req, res) => {
+  app.post('/api/gas/test', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+    const gasLimit = gasRateLimiter.check(`uid:${req.firebaseUser?.uid || req.ip || 'anon'}`);
+    if (!gasLimit.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: 'Rate limit exceeded for Apps Script checks. Please wait a moment.',
+      });
+      return;
+    }
+
     const target = resolveGasTarget(req.body?.gatewayUrl);
     if (!target) {
       res.status(400).json({
@@ -126,7 +216,16 @@ async function startServer() {
     }
   });
 
-  app.post('/api/gas/sync', async (req, res) => {
+  app.post('/api/gas/sync', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+    const gasLimit = gasRateLimiter.check(`uid:${req.firebaseUser?.uid || req.ip || 'anon'}`);
+    if (!gasLimit.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: 'Rate limit exceeded for Apps Script sync. Please wait a moment.',
+      });
+      return;
+    }
+
     const target = resolveGasTarget(req.body?.gatewayUrl);
     if (!target) {
       res.status(400).json({
@@ -160,7 +259,11 @@ async function startServer() {
       typeof req.body?.idempotencyKey === 'string'
         ? req.body.idempotencyKey.slice(0, 160)
         : `${action}::${Date.now()}`;
+    const envGatewayUrl = process.env.APPS_SCRIPT_GATEWAY_URL || '';
     const sharedSecret = process.env.APPS_SCRIPT_SHARED_SECRET || '';
+    const attachSecret =
+      Boolean(sharedSecret) &&
+      shouldAttachAppsScriptSecret(target.source, target.url, envGatewayUrl);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
@@ -179,7 +282,7 @@ async function startServer() {
           idempotencyKey,
           sentAt: new Date().toISOString(),
           payload: req.body?.payload ?? null,
-          ...(sharedSecret ? { secret: sharedSecret } : {}),
+          ...(attachSecret ? { secret: sharedSecret } : {}),
         }),
       });
       const contentType = upstream.headers.get('content-type') || '';
@@ -231,19 +334,13 @@ async function startServer() {
     }
   });
 
-  app.post('/api/agent/analyze', async (req, res) => {
-    const ip = req.ip || 'local';
-    const now = Date.now();
-    const bucket = requestCounts.get(ip);
-    if (!bucket || now > bucket.resetAt) {
-      requestCounts.set(ip, { count: 1, resetAt: now + 60_000 });
-    } else if (bucket.count >= 12) {
+  app.post('/api/agent/analyze', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+    const decision = agentRateLimiter.check(`uid:${req.firebaseUser?.uid || req.ip || 'anon'}`);
+    if (!decision.allowed) {
       res.status(429).json({
         error: 'Rate limit exceeded. Please wait a minute before running another analysis.',
       });
       return;
-    } else {
-      bucket.count += 1;
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
@@ -333,7 +430,15 @@ async function startServer() {
   });
 
   // Multimodal multi-product catalog extraction (image / PDF / raw price-list text)
-  app.post('/api/catalog/extract', async (req, res) => {
+  app.post('/api/catalog/extract', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+    const decision = catalogExtractLimiter.check(`uid:${req.firebaseUser?.uid || req.ip || 'anon'}`);
+    if (!decision.allowed) {
+      res.status(429).json({
+        error: 'Rate limit exceeded for catalog extraction. Please wait a minute and retry.',
+      });
+      return;
+    }
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({
@@ -468,7 +573,15 @@ async function startServer() {
   });
 
   // Grounded product photo reference & specification research using Google Search
-  app.post('/api/catalog/research-photo', async (req, res) => {
+  app.post('/api/catalog/research-photo', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+    const decision = catalogResearchLimiter.check(`uid:${req.firebaseUser?.uid || req.ip || 'anon'}`);
+    if (!decision.allowed) {
+      res.status(429).json({
+        error: 'Rate limit exceeded for photo reference research. Please wait a minute and retry.',
+      });
+      return;
+    }
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({

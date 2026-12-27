@@ -275,6 +275,14 @@ export const PortalLoginModal: React.FC<Props> = ({
   };
 
   const handleDemoSession = () => {
+    if (audience === 'internal') {
+      setError(
+        isId
+          ? 'Akses workspace internal mewajibkan login akun Firebase resmi terverifikasi.'
+          : 'Internal workspace access requires verified Firebase authentication.'
+      );
+      return;
+    }
     const demoUser: PortalUser =
       audience === 'customer'
         ? {
@@ -288,26 +296,13 @@ export const PortalLoginModal: React.FC<Props> = ({
             authMode: 'local_demo_session',
             providerLabel: isId ? 'Demo Lokal' : 'Local Demo',
           }
-        : audience === 'external'
-        ? {
+        : {
             id: `USR-EXT-DEMO-${Date.now().toString(36).toUpperCase()}`,
             audience: 'external',
             name: name.trim() || 'Pak Slamet Riyadi',
             email: email.trim() || 'mitra.muria@supplier-demo.id',
             phone: phone.trim() || '+6281234567001',
             companyName: companyName.trim() || 'Koperasi Tani Muria Jaya (Demo)',
-            signedInAt: new Date().toISOString(),
-            authMode: 'local_demo_session',
-            providerLabel: isId ? 'Demo Lokal' : 'Local Demo',
-          }
-        : {
-            id: `USR-INT-DEMO-${Date.now().toString(36).toUpperCase()}`,
-            audience: 'internal',
-            name: name.trim() || ROLE_PROFILES[internalRole].holderName,
-            email: email.trim() || 'tunasbertumbuhgroup@gmail.com',
-            phone: phone.trim() || '+6283176996571',
-            companyName: companyName.trim() || 'PT. Tunas Bertumbuh Group',
-            internalRole,
             signedInAt: new Date().toISOString(),
             authMode: 'local_demo_session',
             providerLabel: isId ? 'Demo Lokal' : 'Local Demo',
@@ -701,15 +696,23 @@ export const PortalLoginModal: React.FC<Props> = ({
           </form>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#0E1525]/10 pt-3 text-[11px] text-[#64748B]">
-            <button
-              type="button"
-              onClick={handleDemoSession}
-              className="font-medium text-[#7A1F33] underline underline-offset-4 hover:text-[#932A41]"
-            >
-              {isId
-                ? `Akses Cepat Demo Lokal (${audienceMeta[audience].label})`
-                : `Quick Local Demo (${audienceMeta[audience].label})`}
-            </button>
+            {audience !== 'internal' ? (
+              <button
+                type="button"
+                onClick={handleDemoSession}
+                className="font-medium text-[#7A1F33] underline underline-offset-4 hover:text-[#932A41]"
+              >
+                {isId
+                  ? `Akses Cepat Demo Lokal (${audienceMeta[audience].label})`
+                  : `Quick Local Demo (${audienceMeta[audience].label})`}
+              </button>
+            ) : (
+              <span className="text-[#475569]">
+                {isId
+                  ? 'Wajib login Firebase terverifikasi untuk Workspace.'
+                  : 'Verified Firebase sign-in required for Workspace.'}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {

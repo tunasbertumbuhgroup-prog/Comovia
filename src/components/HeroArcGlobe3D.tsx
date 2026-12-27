@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { TRADE_HUBS } from './TradeMap2DFallback';
+import { TRADE_HUBS } from '../data/tradeHubs';
 import { HeroArcVector2D } from './HeroArcVector2D';
 
 interface Props {

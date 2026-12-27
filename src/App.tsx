@@ -89,6 +89,7 @@ const OrderModal = React.lazy(() =>
 import { OfflineBanner } from './components/OfflineBanner';
 import { FloatingAccountWidget } from './components/FloatingAccountWidget';
 import { ComoviaFullLogo } from './components/BrandMark';
+import { WorkspaceAccessGate } from './components/workspace/WorkspaceAccessGate';
 import {
   fetchGasStatus,
   loadDirectWorkbookConfig,
@@ -152,6 +153,8 @@ function ComoviaAppRouter() {
 
   const [currentUser, setCurrentUser] = useState<PortalUser | null>(null);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
+  const [authResolved, setAuthResolved] = useState(false);
+  const [, setAuthTick] = useState(0);
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginAudience, setLoginAudience] = useState<PortalAudience>('customer');
   const [orderTarget, setOrderTarget] = useState<OrderModalTarget | null>(null);
@@ -185,19 +188,60 @@ function ComoviaAppRouter() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
+      setAuthResolved(true);
+      if (!user) {
+        setCurrentUser((prev) => {
+          if (!prev) return null;
+          if (prev.authMode !== 'local_demo_session' || prev.audience === 'internal') {
+            return null;
+          }
+          return prev;
+        });
+      }
     });
     return () => unsub();
   }, []);
 
   useEffect(() => {
     let active = true;
+    if (!fbUser || !fbUser.emailVerified) {
+      setServerGasConfigured(false);
+      return;
+    }
     void fetchGasStatus().then((st) => {
       if (active) setServerGasConfigured(st.configured);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [fbUser, fbUser?.uid, fbUser?.emailVerified]);
+
+  useEffect(() => {
+    const nextEndpoint = gasConfig?.gatewayUrl ?? '';
+    const nextEnabled = Boolean(nextEndpoint || serverGasConfigured);
+    const nextStatus: ConnectedApp['status'] = nextEnabled ? 'external_linked' : 'not_connected';
+    setConnectedApps((prev) => {
+      const target = prev.find((app) => app.id === 'app-gas');
+      if (
+        !target ||
+        (target.endpointOrUrl === nextEndpoint &&
+          target.enabled === nextEnabled &&
+          target.status === nextStatus)
+      ) {
+        return prev;
+      }
+      return prev.map((app) =>
+        app.id === 'app-gas'
+          ? {
+              ...app,
+              endpointOrUrl: nextEndpoint,
+              enabled: nextEnabled,
+              status: nextStatus,
+            }
+          : app
+      );
+    });
+  }, [gasConfig?.gatewayUrl, serverGasConfigured]);
 
   // Load persisted IndexedDB workspace & ecosystem state
   useEffect(() => {
@@ -256,9 +300,11 @@ function ComoviaAppRouter() {
         }
       }
       if (savedUser) {
-        setCurrentUser(savedUser);
-        if (savedUser.internalRole) {
-          setRole(savedUser.internalRole);
+        const allowSaved =
+          savedUser.audience !== 'internal' &&
+          (savedUser.authMode === 'local_demo_session' || Boolean(auth.currentUser));
+        if (allowSaved) {
+          setCurrentUser(savedUser);
         }
       }
       setPendingOutboxCount(outbox.length);
@@ -1074,103 +1120,85 @@ function ComoviaAppRouter() {
 
   const isStandaloneShell = location.pathname === '/workspace' || (location.pathname === '/portal' && Boolean(currentUser));
 
-  return (
-    <>
-      <ScrollToTopOnRouteChange />
-      {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
+  const routeContent = (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center bg-[#FAF9F6] px-4">
+          <p className="text-xs font-medium tracking-[0.1em] uppercase text-[#5A5A60]">
+            Loading…
+          </p>
         </div>
-      )}
-
-      {!isStandaloneShell && (
-        <SiteHeader
-          currentUser={currentUser}
-          onOpenLogin={() => handleOpenLogin('customer')}
-          onOpenPortal={openPortalOrLogin}
-          onOpenWorkspace={() => openWorkspace('overview')}
-        />
-      )}
-
-      <main>
-        <Suspense
-          fallback={
-            <div className="flex min-h-[60vh] items-center justify-center bg-[#FAF9F6] px-4">
-              <p className="text-xs font-medium tracking-[0.1em] uppercase text-[#5A5A60]">
-                Loading…
-              </p>
-            </div>
+      }
+    >
+      <Routes>
+        <Route path="/" element={<HomePage onOpenLogin={handleOpenLogin} />} />
+        <Route
+          path="/commodities"
+          element={
+            <CommoditiesPage
+              commodities={SEED_COMMODITIES}
+              catalogItems={catalogItems}
+              onOpenOrderModal={(target) => setOrderTarget(target)}
+              onOpenCostingForCommodity={(commodityId) => {
+                setCostingSeed({ commodityId });
+                openWorkspace('costing');
+              }}
+            />
           }
-        >
-          <Routes>
-            <Route path="/" element={<HomePage onOpenLogin={handleOpenLogin} />} />
-          <Route
-            path="/commodities"
-            element={
-              <CommoditiesPage
-                commodities={SEED_COMMODITIES}
-                catalogItems={catalogItems}
-                onOpenOrderModal={(target) => setOrderTarget(target)}
-                onOpenCostingForCommodity={(commodityId) => {
-                  setCostingSeed({ commodityId });
-                  openWorkspace('costing');
-                }}
+        />
+        <Route path="/quality" element={<QualityPage commodities={SEED_COMMODITIES} />} />
+        <Route
+          path="/about"
+          element={<AboutPage onOpenWorkspace={() => openWorkspace('overview')} />}
+        />
+        <Route
+          path="/contact"
+          element={
+            <ContactRfqPage
+              commodities={SEED_COMMODITIES}
+              currentUser={currentUser}
+              onOpenLogin={handleOpenLogin}
+              onOpenPortal={openPortalOrLogin}
+              onOpenWorkspace={() => openWorkspace('rfqs')}
+              onSubmitRfq={handleSubmitRfq}
+            />
+          }
+        />
+        <Route path="/business-model" element={<BusinessModelPage />} />
+        <Route path="/suppliers" element={<SuppliersPage onOpenLogin={handleOpenLogin} />} />
+        <Route path="/buyers" element={<BuyersPage onOpenLogin={handleOpenLogin} />} />
+        <Route
+          path="/portal"
+          element={
+            currentUser ? (
+              <PortalDashboard
+                user={currentUser}
+                orders={orders}
+                rfqs={rfqs}
+                supplierItems={catalogItems}
+                onBackToSite={() => navigate('/')}
+                onSignOut={handleSignOut}
+                onOpenInternalWorkspace={() => handleOpenLogin('internal')}
               />
-            }
-          />
-          <Route path="/quality" element={<QualityPage commodities={SEED_COMMODITIES} />} />
-          <Route
-            path="/about"
-            element={<AboutPage onOpenWorkspace={() => openWorkspace('overview')} />}
-          />
-          <Route
-            path="/contact"
-            element={
-              <ContactRfqPage
-                commodities={SEED_COMMODITIES}
-                currentUser={currentUser}
-                onOpenLogin={handleOpenLogin}
-                onOpenPortal={openPortalOrLogin}
-                onOpenWorkspace={() => openWorkspace('rfqs')}
-                onSubmitRfq={handleSubmitRfq}
-              />
-            }
-          />
-          <Route path="/business-model" element={<BusinessModelPage />} />
-          <Route path="/suppliers" element={<SuppliersPage onOpenLogin={handleOpenLogin} />} />
-          <Route path="/buyers" element={<BuyersPage onOpenLogin={handleOpenLogin} />} />
-          <Route
-            path="/portal"
-            element={
-              currentUser ? (
-                <PortalDashboard
-                  user={currentUser}
-                  orders={orders}
-                  rfqs={rfqs}
-                  supplierItems={catalogItems}
-                  onBackToSite={() => navigate('/')}
-                  onSignOut={handleSignOut}
-                  onOpenInternalWorkspace={() => handleOpenLogin('internal')}
-                />
-              ) : (
-                <Navigate to="/contact" replace />
-              )
-            }
-          />
-          <Route
-            path="/workspace"
-            element={
+            ) : (
+              <Navigate to="/contact" replace />
+            )
+          }
+        />
+        <Route
+          path="/workspace"
+          element={
+            <WorkspaceAccessGate
+              authResolved={authResolved}
+              fbUser={fbUser}
+              onRefreshUser={(updated) => {
+                setFbUser(updated);
+                setAuthTick((n) => n + 1);
+              }}
+              onOpenInternalLogin={() => handleOpenLogin('internal')}
+              onSignOut={handleSignOut}
+              onBackToSite={() => navigate('/')}
+            >
               <WorkspaceShell
                 activeTab={workspaceTab}
                 onChangeTab={setWorkspaceTab}
@@ -1220,12 +1248,44 @@ function ComoviaAppRouter() {
                 onSaveConnectedApp={handleSaveConnectedApp}
                 onAddConnectedApp={handleAddConnectedApp}
               />
-            }
-          />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </main>
+            </WorkspaceAccessGate>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
+  );
+
+  return (
+    <>
+      <ScrollToTopOnRouteChange />
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
+      {!isStandaloneShell && (
+        <SiteHeader
+          currentUser={currentUser}
+          onOpenLogin={() => handleOpenLogin('customer')}
+          onOpenPortal={openPortalOrLogin}
+          onOpenWorkspace={() => openWorkspace('overview')}
+        />
+      )}
+
+      {isStandaloneShell ? routeContent : <main>{routeContent}</main>}
 
       {!isStandaloneShell && (
         <SiteFooter

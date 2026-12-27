@@ -3,6 +3,7 @@ import {
   GithubAuthProvider,
   GoogleAuthProvider,
   OAuthProvider,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -50,7 +51,25 @@ export async function registerWithEmailPassword(
   if (displayName.trim()) {
     await updateProfile(cred.user, { displayName: displayName.trim() });
   }
+  try {
+    await sendEmailVerification(cred.user);
+  } catch (err) {
+    console.warn('Could not send verification email automatically:', err);
+  }
   return cred.user;
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Tidak ada akun aktif yang masuk.');
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
+export async function reloadCurrentFirebaseUser(): Promise<User | null> {
+  if (!auth.currentUser) return null;
+  await auth.currentUser.reload();
+  return auth.currentUser;
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {

@@ -3,6 +3,7 @@ import { ShieldCheck, Lock, Send, AlertCircle, Sparkles } from 'lucide-react';
 import type { AgentDefinition, RfqRecord } from '../../types/domain';
 import { RESEARCH_SUGGESTIONS } from '../../data/ecosystemSeed';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { getFirebaseAuthHeaders } from '../../services/authHeaders';
 
 interface Props {
   agents: AgentDefinition[];
@@ -42,9 +43,10 @@ export const AiAgentCenterView: React.FC<Props> = ({ agents, rfqs }) => {
     setLiveError(null);
     setLiveOutput(null);
     try {
+      const authHeaders = await getFirebaseAuthHeaders();
       const response = await fetch('/api/agent/analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           agentName: activeAgentName,
           taskPrompt: activePrompt,

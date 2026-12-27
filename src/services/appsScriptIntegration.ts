@@ -7,6 +7,7 @@ import type {
 import { createSpreadsheet } from './googleSheetsApi';
 import { DriveApiError } from './googleDriveApi';
 import { normalizeAppsScriptUrl } from '../utils/appsScriptUrl';
+import { getFirebaseAuthHeaders } from './authHeaders';
 
 export interface SavedAppsScriptConfig {
   gatewayUrl: string;
@@ -115,7 +116,9 @@ export function clearDirectWorkbookConfig(): void {
 
 export async function fetchGasStatus(): Promise<{ configured: boolean; source: 'env' | 'none' }> {
   try {
-    const res = await fetch('/api/gas/status');
+    const authHeaders = await getFirebaseAuthHeaders();
+    if (!authHeaders.Authorization) return { configured: false, source: 'none' };
+    const res = await fetch('/api/gas/status', { headers: authHeaders });
     if (!res.ok) return { configured: false, source: 'none' };
     const data = (await res.json()) as { configured?: boolean; source?: 'env' | 'none' };
     return {
@@ -128,9 +131,10 @@ export async function fetchGasStatus(): Promise<{ configured: boolean; source: '
 }
 
 export async function testAppsScriptGateway(gatewayUrl?: string): Promise<GasTestResult> {
+  const authHeaders = await getFirebaseAuthHeaders();
   const res = await fetch('/api/gas/test', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify({ gatewayUrl: gatewayUrl?.trim() || undefined }),
   });
   const body = (await res.json().catch(() => ({}))) as GasTestResult;
@@ -157,9 +161,10 @@ export async function syncToAppsScriptGateway(params: {
   idempotencyKey?: string;
   payload: unknown;
 }): Promise<{ ok: boolean; data?: unknown; error?: string; code?: string }> {
+  const authHeaders = await getFirebaseAuthHeaders();
   const res = await fetch('/api/gas/sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(params),
   });
   const body = (await res.json().catch(() => ({}))) as {

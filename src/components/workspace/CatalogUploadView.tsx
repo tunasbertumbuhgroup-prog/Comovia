@@ -25,6 +25,7 @@ import {
 } from '../../utils/catalogPricing';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { getWorkspaceText } from '../../i18n/workspaceText';
+import { getFirebaseAuthHeaders } from '../../services/authHeaders';
 
 interface Props {
   items: PublishedCatalogItem[];
@@ -179,9 +180,10 @@ export const CatalogUploadView: React.FC<Props> = ({
           (sourceFile.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
       }
 
+      const authHeaders = await getFirebaseAuthHeaders();
       const resp = await fetch('/api/catalog/extract', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           mimeType: mimeType || undefined,
           base64Data: base64Data || undefined,
@@ -286,9 +288,10 @@ export const CatalogUploadView: React.FC<Props> = ({
     setResearchingId(row.tempId);
     setError('');
     try {
+      const authHeaders = await getFirebaseAuthHeaders();
       const resp = await fetch('/api/catalog/research-photo', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           productName: row.name,
           supplierCompany: row.supplierCompany,
