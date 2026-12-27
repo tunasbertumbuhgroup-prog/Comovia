@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { EDITORIAL_IMAGES, QUALITY_STANDARDS_LIST } from '../data/editorialStoryData';
 import type { CommoditySpec } from '../types/domain';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getStoryText } from '../i18n/storyTranslations';
+import { useRouteSeo } from '../utils/seoMeta';
 import { CommodityImage } from '../components/CommodityImage';
 import { ScrollReveal } from '../components/MotionPrimitives';
 
@@ -11,19 +14,28 @@ interface QualityPageProps {
 }
 
 export const QualityPage: React.FC<QualityPageProps> = ({ commodities }) => {
+  const { activeLanguage } = useLanguage();
+  const story = useMemo(() => getStoryText(activeLanguage.baseCode), [activeLanguage.baseCode]);
+
+  useRouteSeo(
+    `${story.pages.qualityTitle} — COMOVIA®`,
+    story.pages.qualityLead,
+    '/quality'
+  );
+
   return (
     <div className="bg-[#FAF9F6] text-[#1C1C1E]">
       <section className="border-b border-[#E5E2DC] bg-[#F4F2ED]">
         <div className="mx-auto grid max-w-[1200px] grid-cols-1 items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-24">
           <div className="lg:col-span-6">
             <p className="text-xs font-medium tracking-[0.08em] text-[#6B1D2F]">
-              Quality &amp; Standards
+              {story.pages.qualityEyebrow}
             </p>
             <h1 className="mt-3 font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-semibold leading-[1.08] tracking-tight text-[#1C1C1E] [text-wrap:balance]">
-              Quality in Every Detail.
+              {story.pages.qualityTitle}
             </h1>
             <p className="prose-measure mt-4 text-[15px] leading-[1.65] text-[#5A5A60]">
-              Precision specification control, disciplined physical grading, and transparent separation between verified batch processes and pending third-party destination registrations.
+              {story.pages.qualityLead}
             </p>
           </div>
           <div className="lg:col-span-6">

@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { EDITORIAL_IMAGES } from '../data/editorialStoryData';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getStoryText } from '../i18n/storyTranslations';
+import { useRouteSeo } from '../utils/seoMeta';
 import { ComoviaFullLogo, TbgFullLogo } from '../components/BrandMark';
 import { CommodityImage } from '../components/CommodityImage';
 import { ScrollReveal } from '../components/MotionPrimitives';
@@ -11,19 +14,28 @@ interface AboutPageProps {
 }
 
 export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWorkspace }) => {
+  const { activeLanguage } = useLanguage();
+  const story = useMemo(() => getStoryText(activeLanguage.baseCode), [activeLanguage.baseCode]);
+
+  useRouteSeo(
+    `${story.pages.aboutTitle} — COMOVIA®`,
+    story.pages.aboutLead,
+    '/about'
+  );
+
   return (
     <div className="bg-[#FAF9F6] text-[#1C1C1E]">
       <section className="border-b border-[#E5E2DC] bg-[#F4F2ED]">
         <div className="mx-auto grid max-w-[1200px] grid-cols-1 items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-24">
           <div className="lg:col-span-6">
             <p className="text-xs font-medium tracking-[0.08em] text-[#6B1D2F]">
-              PT TUNAS BERTUMBUH GROUP · INDONESIA
+              {story.pages.aboutEyebrow}
             </p>
             <h1 className="mt-3 font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-semibold leading-[1.08] tracking-tight text-[#1C1C1E] [text-wrap:balance]">
-              Less, but better.
+              {story.pages.aboutTitle}
             </h1>
             <p className="prose-measure mt-4 text-[15px] leading-[1.65] text-[#5A5A60]">
-              COMOVIA operates as the international commercial trading brand under PT TUNAS BERTUMBUH GROUP—built to replace fragmented broker chains with calibrated grading, transparent costing, and accountable execution.
+              {story.pages.aboutLead}
             </p>
           </div>
           <div className="lg:col-span-6">

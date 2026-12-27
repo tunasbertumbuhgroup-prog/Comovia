@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MessageCircle, Phone, User } from 'lucide-react';
 import type { CommoditySpec, Incoterm, PortalAudience, PortalUser, RfqRecord } from '../types/domain';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getStoryText } from '../i18n/storyTranslations';
+import { useRouteSeo } from '../utils/seoMeta';
 import {
   buildTelUrl,
   buildWhatsAppUrl,
@@ -41,6 +44,14 @@ export const ContactRfqPage: React.FC<ContactRfqPageProps> = ({
 }) => {
   const [searchParams] = useSearchParams();
   const preselectedCommodity = searchParams.get('commodity') ?? undefined;
+  const { activeLanguage } = useLanguage();
+  const story = useMemo(() => getStoryText(activeLanguage.baseCode), [activeLanguage.baseCode]);
+
+  useRouteSeo(
+    `${story.pages.contactTitle} — COMOVIA®`,
+    story.pages.contactLead,
+    '/contact'
+  );
 
   const waHref = buildWhatsAppUrl(
     COMOVIA_ADMIN_WHATSAPP,
@@ -53,13 +64,13 @@ export const ContactRfqPage: React.FC<ContactRfqPageProps> = ({
       <section className="border-b border-[#E5E2DC] bg-[#F4F2ED]">
         <div className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8">
           <p className="text-xs font-medium tracking-[0.08em] text-[#6B1D2F]">
-            Commercial Desk &amp; RFQ
+            {story.pages.contactEyebrow}
           </p>
           <h1 className="mt-3 font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-semibold leading-[1.08] tracking-tight text-[#1C1C1E] [text-wrap:balance]">
-            Request a Quotation.
+            {story.pages.contactTitle}
           </h1>
           <p className="prose-measure mt-4 text-[15px] leading-[1.65] text-[#5A5A60]">
-            Specify your required commodity, volume, Incoterm, and destination port. Offline drafts persist automatically via IndexedDB on mobile connections.
+            {story.pages.contactLead}
           </p>
         </div>
       </section>

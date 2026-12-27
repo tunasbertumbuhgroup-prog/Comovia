@@ -42,11 +42,14 @@ export const ComoviaHeaderBrand: React.FC<HeaderBrandProps> = ({
   showSubtitle = false,
 }) => {
   return (
-    <span className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0">
-      <ComoviaEmblem className="h-7 sm:h-8" />
-      <span className="inline-flex items-start font-display text-[22px] sm:text-2xl font-semibold tracking-[0.07em] text-[#1C1C1E] leading-none">
+    <span
+      dir="ltr"
+      className="inline-flex items-center gap-1.5 sm:gap-2.5 whitespace-nowrap shrink-0"
+    >
+      <ComoviaEmblem className="h-6 sm:h-8" />
+      <span className="inline-flex items-start font-display text-[19px] sm:text-2xl font-semibold tracking-[0.06em] sm:tracking-[0.07em] text-[#1C1C1E] leading-none">
         COMOVI<span className="text-[#6B1D2F]">A</span>
-        <sup className="ml-0.5 mt-0.5 font-sans text-[9px] font-semibold text-[#5A5A60]">
+        <sup className="ml-0.5 mt-0.5 font-sans text-[8px] sm:text-[9px] font-semibold text-[#5A5A60]">
           ®
         </sup>
       </span>

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Building2, ChevronRight, FileText } from 'lucide-react';
 import type {
   CommodityCategory,
@@ -9,6 +9,8 @@ import type {
 } from '../types/domain';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getWorkspaceText } from '../i18n/workspaceText';
+import { getStoryText } from '../i18n/storyTranslations';
+import { useRouteSeo } from '../utils/seoMeta';
 import { formatMoney, getStockCopy } from '../utils/catalogPricing';
 import { CommodityImage } from '../components/CommodityImage';
 import { ProductDetailModal } from '../components/ProductDetailModal';
@@ -46,18 +48,36 @@ export const CommoditiesPage: React.FC<CommoditiesPageProps> = ({
   onOpenCostingForCommodity,
 }) => {
   const navigate = useNavigate();
+  const { slug } = useParams<{ slug?: string }>();
   const [searchParams] = useSearchParams();
   const { activeLanguage } = useLanguage();
   const wt = useMemo(() => getWorkspaceText(activeLanguage.baseCode), [activeLanguage.baseCode]);
+  const story = useMemo(() => getStoryText(activeLanguage.baseCode), [activeLanguage.baseCode]);
+
+  useRouteSeo(
+    `${story.pages.commoditiesTitle} — COMOVIA®`,
+    story.pages.commoditiesLead,
+    slug ? `/commodities/${slug}` : '/commodities'
+  );
 
   const initialDivision = (searchParams.get('division') as 'all' | MarketDivision) || 'commodities';
   const initialCategory = (searchParams.get('category') as 'all' | CommodityCategory) || 'all';
+  const queryItem = searchParams.get('item');
 
   const [activeDivision, setActiveDivision] = useState<'all' | MarketDivision>(initialDivision);
   const [categoryFilter, setCategoryFilter] = useState<'all' | CommodityCategory>(initialCategory);
   const [selectedSupplierCompany, setSelectedSupplierCompany] = useState<string>('all');
   const [selectedProductCategory, setSelectedProductCategory] = useState<string>('all');
   const [selectedCommodity, setSelectedCommodity] = useState<CommoditySpec | null>(null);
+
+  useEffect(() => {
+    const targetSlug = slug || queryItem;
+    if (!targetSlug) return;
+    const match = commodities.find((c) => c.id === targetSlug);
+    if (match) {
+      setSelectedCommodity(match);
+    }
+  }, [slug, queryItem, commodities]);
 
   const divisionLabelMap: Record<'all' | MarketDivision, string> = {
     commodities: wt.publicMenu.divisionCommodities,
@@ -116,13 +136,13 @@ export const CommoditiesPage: React.FC<CommoditiesPageProps> = ({
       <section className="border-b border-[#E5E2DC] bg-[#F4F2ED]">
         <div className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <p className="text-xs font-medium tracking-[0.08em] text-[#6B1D2F]">
-            Commodities &amp; Portfolio
+            {story.pages.commoditiesEyebrow}
           </p>
-          <h1 className="mt-3 font-display text-[clamp(2.25rem,4.4vw,3.75rem)] font-semibold leading-[1.08] tracking-tight text-[#1C1C1E] [text-wrap:balance]">
-            Structured Indonesian Supply.
+          <h1 className="mt-3 font-display text-[clamp(1.85rem,4.4vw,3.75rem)] font-semibold leading-[1.08] tracking-tight text-[#1C1C1E] [text-wrap:balance] break-words">
+            {story.pages.commoditiesTitle}
           </h1>
           <p className="prose-measure mt-4 text-[15px] leading-[1.65] text-[#5A5A60]">
-            Explore standardized export commodities alongside vetted food products and digital trade modules. Open any specification sheet or move directly into an RFQ inquiry.
+            {story.pages.commoditiesLead}
           </p>
         </div>
       </section>

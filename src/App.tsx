@@ -1131,9 +1131,40 @@ function ComoviaAppRouter() {
       }
     >
       <Routes>
-        <Route path="/" element={<HomePage onOpenLogin={handleOpenLogin} />} />
+        <Route
+          path="/"
+          element={
+            <HomePage
+              commodities={SEED_COMMODITIES}
+              catalogItems={catalogItems}
+              onOpenLogin={handleOpenLogin}
+              onOpenPortal={openPortalOrLogin}
+              onOpenWorkspace={() => openWorkspace('overview')}
+              onOpenOrderModal={(target) => setOrderTarget(target)}
+              onOpenCostingForCommodity={(commodityId) => {
+                setCostingSeed({ commodityId });
+                openWorkspace('costing');
+              }}
+              onSubmitRfq={handleSubmitRfq}
+            />
+          }
+        />
         <Route
           path="/commodities"
+          element={
+            <CommoditiesPage
+              commodities={SEED_COMMODITIES}
+              catalogItems={catalogItems}
+              onOpenOrderModal={(target) => setOrderTarget(target)}
+              onOpenCostingForCommodity={(commodityId) => {
+                setCostingSeed({ commodityId });
+                openWorkspace('costing');
+              }}
+            />
+          }
+        />
+        <Route
+          path="/commodities/:slug"
           element={
             <CommoditiesPage
               commodities={SEED_COMMODITIES}
