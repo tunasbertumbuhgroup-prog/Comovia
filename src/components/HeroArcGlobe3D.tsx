@@ -1,0 +1,528 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { TRADE_HUBS } from './TradeMap2DFallback';
+import { HeroArcVector2D } from './HeroArcVector2D';
+
+interface Props {
+  activeHubId?: string;
+}
+
+const GLOBE_RADIUS = 2.02;
+
+function latLonToVec3(lat: number, lon: number, radius: number, out: THREE.Vector3): THREE.Vector3 {
+  const phi = (90 - lat) * (Math.PI / 180);
+  const theta = (lon + 180) * (Math.PI / 180);
+  out.set(
+    -radius * Math.sin(phi) * Math.cos(theta),
+    radius * Math.cos(phi),
+    radius * Math.sin(phi) * Math.sin(theta)
+  );
+  return out;
+}
+
+function createWarmArchitecturalWorldTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Soft warm alabaster mineral ocean base
+  const oceanGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  oceanGrad.addColorStop(0, '#F5F2EB');
+  oceanGrad.addColorStop(0.5, '#EDE9DF');
+  oceanGrad.addColorStop(1, '#E5E0D4');
+  ctx.fillStyle = oceanGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Subtle architectural hairline graticules
+  ctx.strokeStyle = 'rgba(28, 28, 30, 0.08)';
+  ctx.lineWidth = 1;
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const y = ((90 - lat) / 180) * canvas.height;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+  for (let lon = -180; lon <= 180; lon += 30) {
+    const x = ((lon + 180) / 360) * canvas.width;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+
+  const continents: Array<Array<[number, number]>> = [
+    [[70, -162], [71, -110], [60, -68], [46, -62], [30, -82], [18, -88], [10, -84], [20, -104], [36, -122], [58, -138]],
+    [[11, -74], [4, -52], [-8, -36], [-23, -43], [-38, -58], [-54, -70], [-42, -74], [-18, -72], [-4, -81]],
+    [[70, -8], [71, 30], [56, 40], [42, 30], [36, -8], [48, -6], [58, -5]],
+    [[35, -6], [32, 32], [12, 50], [-4, 41], [-26, 34], [-34, 19], [-18, 12], [5, -6], [18, -16]],
+    [[72, 32], [74, 108], [66, 170], [46, 142], [32, 122], [18, 108], [8, 102], [22, 88], [8, 76], [24, 60], [30, 34], [42, 28]],
+    [[44, 142], [36, 140], [31, 131], [35, 134]],
+    // Indonesia Archipelago (index 6)
+    [[-5, 96], [2, 118], [0, 128], [-6, 138], [-9, 124], [-8, 114], [-7, 105]],
+    [[-12, 130], [-14, 146], [-28, 154], [-38, 146], [-34, 116], [-20, 114]],
+    [[82, -55], [81, -20], [66, -34], [61, -48], [72, -56]],
+  ];
+
+  const drawPoly = (pts: Array<[number, number]>) => {
+    ctx.beginPath();
+    pts.forEach(([lat, lon], idx) => {
+      const x = ((lon + 180) / 360) * canvas.width;
+      const y = ((90 - lat) / 180) * canvas.height;
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+  };
+
+  continents.forEach((poly, idx) => {
+    drawPoly(poly);
+    const isIndonesia = idx === 6;
+    ctx.fillStyle = isIndonesia ? 'rgba(107, 29, 47, 0.28)' : '#D5CFC3';
+    ctx.fill();
+    ctx.strokeStyle = isIndonesia ? 'rgba(107, 29, 47, 0.72)' : 'rgba(90, 90, 96, 0.25)';
+    ctx.lineWidth = isIndonesia ? 2 : 1.1;
+    ctx.stroke();
+  });
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export const HeroArcGlobe3D: React.FC<Props> = ({ activeHubId }) => {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const [fallbackActive, setFallbackActive] = useState(false);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container || typeof window === 'undefined') return;
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isLowPowerMobile =
+      window.innerWidth < 480 &&
+      typeof navigator.hardwareConcurrency === 'number' &&
+      navigator.hardwareConcurrency <= 2;
+
+    if (prefersReducedMotion || isLowPowerMobile) {
+      setFallbackActive(true);
+      return;
+    }
+
+    // Detect software WebGL strictly for rendering cost tuning (pixel ratio, antialiasing)
+    let isSoftwareGl = false;
+    try {
+      const probeCanvas = document.createElement('canvas');
+      const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+      if (!gl) {
+        setFallbackActive(true);
+        return;
+      }
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+      const gpu = String(gl.getParameter(param));
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    } catch {
+      setFallbackActive(true);
+      return;
+    }
+
+    let width = Math.max(container.clientWidth, 300);
+    let height = Math.max(container.clientHeight, 300);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4f2ed);
+
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
+    camera.position.set(0, 0.08, width < 520 ? 8.85 : 8.15);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'default',
+      });
+    } catch {
+      setFallbackActive(true);
+      return;
+    }
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = false;
+    container.appendChild(renderer.domElement);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setFallbackActive(true);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmremGenerator.dispose();
+
+    // Soft daylight gallery lighting rig
+    const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.85);
+    keyLight.position.set(4.5, 4.5, 5.5);
+    scene.add(keyLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8d3c9, 1.05);
+    scene.add(hemiLight);
+
+    const rimLight = new THREE.DirectionalLight(0x6b1d2f, 0.45);
+    rimLight.position.set(-5, -1, -4);
+    scene.add(rimLight);
+
+    // Composite Architectural Sculpture
+    const globeGroup = new THREE.Group();
+    // Oriented to center Nusantara & global export lanes gracefully
+    globeGroup.rotation.y = -3.38;
+    globeGroup.rotation.x = 0.12;
+    scene.add(globeGroup);
+
+    const worldTex = createWarmArchitecturalWorldTexture();
+    worldTex.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+
+    // 1. Matte travertine/porcelain primary globe sphere
+    const earthGeo = new THREE.SphereGeometry(GLOBE_RADIUS, 48, 36);
+    const earthMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: worldTex,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.35,
+    });
+    globeGroup.add(new THREE.Mesh(earthGeo, earthMat));
+
+    // 2. Sculptural hairline architectural meridian rings
+    const outerRingGeo = new THREE.TorusGeometry(GLOBE_RADIUS + 0.34, 0.0085, 10, 96);
+    const outerRingMat = new THREE.MeshStandardMaterial({
+      color: 0x6b1d2f,
+      metalness: 0.55,
+      roughness: 0.35,
+      transparent: true,
+      opacity: 0.68,
+    });
+    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRing.rotation.x = Math.PI / 2 - 0.22;
+    globeGroup.add(outerRing);
+
+    const meridianRingGeo = new THREE.TorusGeometry(GLOBE_RADIUS + 0.22, 0.0065, 10, 96);
+    const meridianRingMat = new THREE.MeshStandardMaterial({
+      color: 0x5a5a60,
+      metalness: 0.72,
+      roughness: 0.28,
+      transparent: true,
+      opacity: 0.38,
+    });
+    const meridianRing = new THREE.Mesh(meridianRingGeo, meridianRingMat);
+    meridianRing.rotation.y = Math.PI / 5;
+    meridianRing.rotation.x = 0.58;
+    globeGroup.add(meridianRing);
+
+    // 3. Trajectory arcs from Origin (Semarang / Central Java)
+    const _vA = new THREE.Vector3();
+    const _vB = new THREE.Vector3();
+    const _mid = new THREE.Vector3();
+
+    const originHub = TRADE_HUBS[0];
+    const originPos = latLonToVec3(originHub.lat, originHub.lon, GLOBE_RADIUS + 0.02, new THREE.Vector3());
+
+    const originBeaconGeo = new THREE.SphereGeometry(0.062, 16, 16);
+    const originBeaconMat = new THREE.MeshStandardMaterial({
+      color: 0x6b1d2f,
+      emissive: 0x521422,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+      metalness: 0.15,
+    });
+    const originBeacon = new THREE.Mesh(originBeaconGeo, originBeaconMat);
+    originBeacon.position.copy(originPos);
+    globeGroup.add(originBeacon);
+
+    const haloGeo = new THREE.RingGeometry(0.088, 0.125, 32);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0x6b1d2f,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.55,
+    });
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    haloMesh.position.copy(originPos).multiplyScalar(1.01);
+    haloMesh.lookAt(originPos.clone().multiplyScalar(2));
+    globeGroup.add(haloMesh);
+
+    const hubGeo = new THREE.SphereGeometry(0.036, 12, 12);
+    const hubMat = new THREE.MeshStandardMaterial({
+      color: 0x1c1c1e,
+      roughness: 0.35,
+      metalness: 0.65,
+    });
+    const pulseGeo = new THREE.SphereGeometry(0.028, 10, 10);
+    const pulseMat = new THREE.MeshBasicMaterial({ color: 0x6b1d2f });
+
+    interface ArcTracker {
+      curve: THREE.QuadraticBezierCurve3;
+      pulse: THREE.Mesh;
+      phase: number;
+      speed: number;
+    }
+    const arcTrackers: ArcTracker[] = [];
+    const disposableArcs: Array<{ dispose: () => void }> = [];
+
+    TRADE_HUBS.slice(1).forEach((hub, idx) => {
+      latLonToVec3(hub.lat, hub.lon, GLOBE_RADIUS + 0.015, _vB);
+      const marker = new THREE.Mesh(hubGeo, hubMat);
+      marker.position.copy(_vB);
+      globeGroup.add(marker);
+
+      if (!hub.isOrigin) {
+        _vA.copy(originPos);
+        _mid.addVectors(_vA, _vB).multiplyScalar(0.5);
+        const dist = _vA.distanceTo(_vB);
+        _mid.normalize().multiplyScalar(GLOBE_RADIUS + 0.24 + dist * 0.24);
+
+        const curve = new THREE.QuadraticBezierCurve3(_vA.clone(), _mid.clone(), _vB.clone());
+        const isHighlighted = activeHubId === hub.id;
+        const tubeGeo = new THREE.TubeGeometry(curve, 36, isHighlighted ? 0.012 : 0.0075, 6, false);
+        const tubeMat = new THREE.MeshBasicMaterial({
+          color: isHighlighted ? 0x6b1d2f : 0x521422,
+          transparent: true,
+          opacity: isHighlighted ? 0.92 : 0.56,
+        });
+        globeGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+        disposableArcs.push(tubeGeo, tubeMat);
+
+        const pulse = new THREE.Mesh(pulseGeo, pulseMat);
+        globeGroup.add(pulse);
+        arcTrackers.push({
+          curve,
+          pulse,
+          phase: idx * 0.16,
+          speed: 0.13 + (idx % 3) * 0.025,
+        });
+      }
+    });
+
+    // Subtle pointer tilt + gentle drag rotation
+    let isDragging = false;
+    let prevX = 0;
+    let prevY = 0;
+    let baseRotY = globeGroup.rotation.y;
+    let baseRotX = globeGroup.rotation.x;
+    let pointerOffsetX = 0;
+    let pointerOffsetY = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+    };
+    const onPointerMoveContainer = (e: PointerEvent) => {
+      const rect = container.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        pointerOffsetX = nx * 0.14;
+        pointerOffsetY = ny * 0.08;
+      }
+      if (!isDragging) return;
+      const dx = e.clientX - prevX;
+      const dy = e.clientY - prevY;
+      prevX = e.clientX;
+      prevY = e.clientY;
+      baseRotY += dx * 0.0055;
+      baseRotX = THREE.MathUtils.clamp(baseRotX + dy * 0.0035, -0.48, 0.65);
+    };
+    const onPointerLeave = () => {
+      pointerOffsetX = 0;
+      pointerOffsetY = 0;
+    };
+    const onPointerUp = () => {
+      isDragging = false;
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('pointermove', onPointerMoveContainer);
+    container.addEventListener('pointerleave', onPointerLeave);
+    window.addEventListener('pointerup', onPointerUp);
+
+    const onResize = () => {
+      if (!container) return;
+      width = Math.max(container.clientWidth, 280);
+      height = Math.max(container.clientHeight, 280);
+      camera.aspect = width / height;
+      camera.position.z = width < 520 ? 8.85 : 8.15;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    };
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(container);
+
+    // Pause automatically when off-screen or tab hidden
+    let isVisibleInViewport = true;
+    let isPageVisible = !document.hidden;
+    let isLoopScheduled = false;
+    let frameId = 0;
+    let disposed = false;
+    let lastTime = performance.now();
+    const _pulsePos = new THREE.Vector3();
+
+    function afterDraw(cb: () => void) {
+      if (disposed) return;
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 10);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 10);
+    }
+
+    const scheduleNext = () => {
+      if (disposed || !isVisibleInViewport || !isPageVisible) {
+        isLoopScheduled = false;
+        return;
+      }
+      isLoopScheduled = true;
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+
+    function tick() {
+      if (disposed || !isVisibleInViewport || !isPageVisible) {
+        isLoopScheduled = false;
+        return;
+      }
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      if (!isDragging) {
+        baseRotY += dt * 0.065;
+      }
+
+      const targetY = baseRotY + pointerOffsetX;
+      const targetX = baseRotX + pointerOffsetY;
+      const damp = 1 - Math.exp(-5.5 * dt);
+      globeGroup.rotation.y += (targetY - globeGroup.rotation.y) * damp;
+      globeGroup.rotation.x += (targetX - globeGroup.rotation.x) * damp;
+      meridianRing.rotation.z += dt * 0.04;
+
+      for (let i = 0; i < arcTrackers.length; i++) {
+        const tracker = arcTrackers[i];
+        tracker.phase = (tracker.phase + dt * tracker.speed) % 1;
+        tracker.curve.getPoint(tracker.phase, _pulsePos);
+        tracker.pulse.position.copy(_pulsePos);
+      }
+
+      renderer.render(scene, camera);
+      scheduleNext();
+    }
+
+    const resumeIfNeeded = () => {
+      if (!disposed && isVisibleInViewport && isPageVisible && !isLoopScheduled) {
+        lastTime = performance.now();
+        tick();
+      }
+    };
+
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        isVisibleInViewport = Boolean(entry?.isIntersecting);
+        if (isVisibleInViewport) {
+          resumeIfNeeded();
+        }
+      },
+      { threshold: 0.05 }
+    );
+    intersectionObserver.observe(container);
+
+    const onVisibilityChange = () => {
+      isPageVisible = !document.hidden;
+      if (isPageVisible) {
+        resumeIfNeeded();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+    tick();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      resizeObserver.disconnect();
+      intersectionObserver.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      container.removeEventListener('pointermove', onPointerMoveContainer);
+      container.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('pointerup', onPointerUp);
+
+      earthGeo.dispose();
+      earthMat.dispose();
+      worldTex.dispose();
+      outerRingGeo.dispose();
+      outerRingMat.dispose();
+      meridianRingGeo.dispose();
+      meridianRingMat.dispose();
+      originBeaconGeo.dispose();
+      originBeaconMat.dispose();
+      haloGeo.dispose();
+      haloMat.dispose();
+      hubGeo.dispose();
+      hubMat.dispose();
+      pulseGeo.dispose();
+      pulseMat.dispose();
+      disposableArcs.forEach((d) => d.dispose());
+      envTarget.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [activeHubId]);
+
+  if (fallbackActive) {
+    return <HeroArcVector2D activeCorridorId={activeHubId} />;
+  }
+
+  return (
+    <div
+      ref={mountRef}
+      data-testid="hero-arc-globe-3d"
+      className="h-full w-full cursor-grab active:cursor-grabbing"
+      aria-label="Interactive 3D global arc sculpture illustrating trajectories from Indonesia"
+    />
+  );
+};
+
+export default HeroArcGlobe3D;

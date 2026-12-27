@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { AI_AGENTS, ORG_ID, SEED_COMMODITIES } from './data/seedData';
 import {
   SEED_CONNECTED_APPS,
@@ -42,7 +44,18 @@ import {
 } from './services/offlineDb';
 import { LanguageProvider } from './i18n/LanguageContext';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { PublicSite } from './components/PublicSite';
+import { SiteHeader } from './components/SiteHeader';
+import { SiteFooter } from './components/SiteFooter';
+import { HomePage } from './pages/HomePage';
+import { CommoditiesPage } from './pages/CommoditiesPage';
+import { QualityPage } from './pages/QualityPage';
+import { AboutPage } from './pages/AboutPage';
+import { ContactRfqPage } from './pages/ContactRfqPage';
+import {
+  BusinessModelPage,
+  BuyersPage,
+  SuppliersPage,
+} from './pages/EcosystemRolePages';
 import { WorkspaceShell, type WorkspaceTab } from './components/workspace/WorkspaceShell';
 import { PortalLoginModal } from './components/PortalLoginModal';
 import { PortalDashboard } from './components/PortalDashboard';
@@ -79,7 +92,17 @@ function isValidExternalUrl(url: string): boolean {
   return /^(https?:\/\/|mailto:|tel:)/i.test(trimmed);
 }
 
-function ComoviaApp() {
+function ScrollToTopOnRouteChange() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [pathname, search]);
+  return null;
+}
+
+function ComoviaAppRouter() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const isOnline = useOnlineStatus();
   const localAdapter = useMemo(() => createLocalDemoAdapter(), []);
   const [gasConfig, setGasConfig] = useState<SavedAppsScriptConfig | null>(() =>
@@ -98,12 +121,6 @@ function ComoviaApp() {
     [gasConfig?.gatewayUrl, serverGasConfigured]
   );
 
-  const [mode, setMode] = useState<'public' | 'workspace' | 'portal'>(() => {
-    if (typeof window !== 'undefined' && window.location.search.includes('workspace=1')) {
-      return 'workspace';
-    }
-    return 'public';
-  });
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('overview');
   const [role, setRole] = useState<UserRole>('managing_director');
   const [costingSeed, setCostingSeed] = useState<
@@ -128,6 +145,13 @@ function ComoviaApp() {
   const [connectedApps, setConnectedApps] = useState<ConnectedApp[]>(SEED_CONNECTED_APPS);
   const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  // Support legacy ?workspace=1 query parameter cleanly
+  useEffect(() => {
+    if (location.search.includes('workspace=1') && location.pathname !== '/workspace') {
+      navigate('/workspace', { replace: true });
+    }
+  }, [location.search, location.pathname, navigate]);
 
   useEffect(() => {
     const onQuota = () => setMapsQuotaExceeded(true);
@@ -222,7 +246,6 @@ function ComoviaApp() {
     };
   }, [localAdapter]);
 
-  // Persist changes to IndexedDB demo store
   useEffect(() => {
     if (!ready) return;
     localAdapter.saveWorkspace({
@@ -328,9 +351,10 @@ function ComoviaApp() {
           phone: curr.phone || payload.phone,
           countryOrCity: curr.countryOrCity || payload.countryOrCity,
           commodityFocus: curr.commodityFocus || payload.commodityFocus,
-          notes: payload.notes && !curr.notes.includes(payload.notes)
-            ? `${curr.notes}\n${payload.notes}`.trim()
-            : curr.notes,
+          notes:
+            payload.notes && !curr.notes.includes(payload.notes)
+              ? `${curr.notes}\n${payload.notes}`.trim()
+              : curr.notes,
           updatedAt: now,
         };
         return copy;
@@ -708,7 +732,7 @@ function ComoviaApp() {
         setRole(user.internalRole);
       }
       setWorkspaceTab('overview');
-      setMode('workspace');
+      navigate('/workspace');
     } else {
       upsertContact({
         type: user.audience === 'external' ? 'external_partner' : 'buyer',
@@ -721,7 +745,7 @@ function ComoviaApp() {
         source: 'manual',
         notes: `Signed in via Portal (${user.audience}) on ${new Date().toISOString().slice(0, 10)}.`,
       });
-      setMode('portal');
+      navigate('/portal');
     }
     appendAudit(
       'PORTAL_SIGN_IN',
@@ -731,7 +755,6 @@ function ComoviaApp() {
       user.name,
       user.audience === 'internal' ? user.internalRole ?? role : 'public_visitor'
     );
-    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const widgetUser: PortalUser | null = useMemo(() => {
@@ -779,8 +802,7 @@ function ComoviaApp() {
     });
     setCurrentUser(null);
     setFbUser(null);
-    setMode('public');
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    navigate('/');
   };
 
   const handleSubmitOrder = (payload: {
@@ -999,23 +1021,41 @@ function ComoviaApp() {
     appendAudit('APP_INTEGRATION_ADDED', id, 'AI_GOVERNANCE', `Added connected app: ${payload.name}.`);
   };
 
+  const openPortalOrLogin = () => {
+    if (currentUser?.audience === 'internal') {
+      navigate('/workspace');
+    } else if (currentUser) {
+      navigate('/portal');
+    } else {
+      handleOpenLogin('customer');
+    }
+  };
+
+  const openWorkspace = (tab: WorkspaceTab = 'overview') => {
+    setWorkspaceTab(tab);
+    navigate('/workspace');
+  };
+
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white text-[#0B1220] px-4">
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-[#1C1C1E] px-4">
         <div className="flex flex-col items-center text-center">
-          <ComoviaFullLogo className="h-32 sm:h-40 w-auto" />
-          <p className="mt-4 text-xs font-medium tracking-[0.12em] uppercase text-[#64748B]">
-            Loading workspace…
+          <ComoviaFullLogo className="h-28 sm:h-36 w-auto" />
+          <p className="mt-4 text-xs font-medium tracking-[0.12em] uppercase text-[#5A5A60]">
+            Preparing COMOVIA®…
           </p>
         </div>
       </div>
     );
   }
 
+  const isStandaloneShell = location.pathname === '/workspace' || (location.pathname === '/portal' && Boolean(currentUser));
+
   return (
     <>
+      <ScrollToTopOnRouteChange />
       {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center">
           <span>
             Google Maps Platform quota reached. If you are the app owner, visit{' '}
             <a
@@ -1030,101 +1070,134 @@ function ComoviaApp() {
           </span>
         </div>
       )}
-      {mode === 'public' ? (
-        <PublicSite
-          commodities={SEED_COMMODITIES}
-          catalogItems={catalogItems}
+
+      {!isStandaloneShell && (
+        <SiteHeader
           currentUser={currentUser}
-          onOpenLogin={handleOpenLogin}
-          onOpenPortal={() => {
-            if (currentUser?.audience === 'internal') {
-              setMode('workspace');
-            } else if (currentUser) {
-              setMode('portal');
-            } else {
-              handleOpenLogin('customer');
+          onOpenLogin={() => handleOpenLogin('customer')}
+          onOpenPortal={openPortalOrLogin}
+          onOpenWorkspace={() => openWorkspace('overview')}
+        />
+      )}
+
+      <main>
+        <Routes>
+          <Route path="/" element={<HomePage onOpenLogin={handleOpenLogin} />} />
+          <Route
+            path="/commodities"
+            element={
+              <CommoditiesPage
+                commodities={SEED_COMMODITIES}
+                catalogItems={catalogItems}
+                onOpenOrderModal={(target) => setOrderTarget(target)}
+                onOpenCostingForCommodity={(commodityId) => {
+                  setCostingSeed({ commodityId });
+                  openWorkspace('costing');
+                }}
+              />
             }
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
-          onOpenOrderModal={(target) => setOrderTarget(target)}
-          onOpenWorkspace={(tab = 'overview') => {
-            setWorkspaceTab(tab);
-            setMode('workspace');
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
-          onOpenCostingForCommodity={(commodityId) => {
-            setCostingSeed({ commodityId });
-            setWorkspaceTab('costing');
-            setMode('workspace');
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
-          onSubmitRfq={handleSubmitRfq}
-        />
-      ) : mode === 'portal' && currentUser ? (
-        <PortalDashboard
-          user={currentUser}
-          orders={orders}
-          rfqs={rfqs}
-          supplierItems={catalogItems}
-          onBackToSite={() => {
-            setMode('public');
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
-          onSignOut={handleSignOut}
-          onOpenInternalWorkspace={() => handleOpenLogin('internal')}
-        />
-      ) : (
-        <WorkspaceShell
-          activeTab={workspaceTab}
-          onChangeTab={setWorkspaceTab}
-          role={role}
-          onChangeRole={setRole}
-          commodities={SEED_COMMODITIES}
-          rfqs={rfqs}
-          suppliers={suppliers}
-          approvals={approvals}
-          jobs={jobs}
-          auditLogs={auditLogs}
-          agents={AI_AGENTS}
-          activeAdapter={localAdapter.getStatus()}
-          sheetsAdapter={sheetsAdapter.getStatus()}
-          costingSeed={costingSeed}
-          onBackToSite={() => {
-            setMode('public');
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
-          onTransitionRfqStatus={handleTransitionRfqStatus}
-          onAddSupplier={handleAddSupplier}
-          onOpenCostingFromRfq={(commodityId, quantityMt, rfqId) => {
-            setCostingSeed({ commodityId, quantityMt, rfqId });
-            setWorkspaceTab('costing');
-          }}
-          onSubmitCostingApproval={handleSubmitCostingApproval}
-          onDecideApproval={handleDecideApproval}
-          onRetryJob={handleRetryJob}
-          contacts={contacts}
-          orders={orders}
-          catalogItems={catalogItems}
-          connectedApps={connectedApps}
-          currentUser={currentUser}
-          gasConfig={gasConfig}
-          serverGasConfigured={serverGasConfigured}
-          directWorkbook={directWorkbook}
-          onGasConfigChange={handleGasConfigChange}
-          onDirectWorkbookChange={handleDirectWorkbookChange}
-          onLogGasAudit={(action, entityId, details) =>
-            appendAudit(action, entityId, 'AI_GOVERNANCE', details)
-          }
-          onSignOut={handleSignOut}
-          onAddContact={handleAddContact}
-          onLogContactActivity={handleLogContactActivity}
-          onSaveRfqToContacts={handleSaveRfqToContacts}
-          onPublishCatalogItem={handlePublishCatalogItem}
-          onUpdateCatalogStock={handleUpdateCatalogStock}
-          onToggleCatalogPublish={handleToggleCatalogPublish}
-          onDeleteCatalogItem={handleDeleteCatalogItem}
-          onSaveConnectedApp={handleSaveConnectedApp}
-          onAddConnectedApp={handleAddConnectedApp}
+          />
+          <Route path="/quality" element={<QualityPage commodities={SEED_COMMODITIES} />} />
+          <Route
+            path="/about"
+            element={<AboutPage onOpenWorkspace={() => openWorkspace('overview')} />}
+          />
+          <Route
+            path="/contact"
+            element={
+              <ContactRfqPage
+                commodities={SEED_COMMODITIES}
+                currentUser={currentUser}
+                onOpenLogin={handleOpenLogin}
+                onOpenPortal={openPortalOrLogin}
+                onOpenWorkspace={() => openWorkspace('rfqs')}
+                onSubmitRfq={handleSubmitRfq}
+              />
+            }
+          />
+          <Route path="/business-model" element={<BusinessModelPage />} />
+          <Route path="/suppliers" element={<SuppliersPage onOpenLogin={handleOpenLogin} />} />
+          <Route path="/buyers" element={<BuyersPage onOpenLogin={handleOpenLogin} />} />
+          <Route
+            path="/portal"
+            element={
+              currentUser ? (
+                <PortalDashboard
+                  user={currentUser}
+                  orders={orders}
+                  rfqs={rfqs}
+                  supplierItems={catalogItems}
+                  onBackToSite={() => navigate('/')}
+                  onSignOut={handleSignOut}
+                  onOpenInternalWorkspace={() => handleOpenLogin('internal')}
+                />
+              ) : (
+                <Navigate to="/contact" replace />
+              )
+            }
+          />
+          <Route
+            path="/workspace"
+            element={
+              <WorkspaceShell
+                activeTab={workspaceTab}
+                onChangeTab={setWorkspaceTab}
+                role={role}
+                onChangeRole={setRole}
+                commodities={SEED_COMMODITIES}
+                rfqs={rfqs}
+                suppliers={suppliers}
+                approvals={approvals}
+                jobs={jobs}
+                auditLogs={auditLogs}
+                agents={AI_AGENTS}
+                activeAdapter={localAdapter.getStatus()}
+                sheetsAdapter={sheetsAdapter.getStatus()}
+                costingSeed={costingSeed}
+                onBackToSite={() => navigate('/')}
+                onTransitionRfqStatus={handleTransitionRfqStatus}
+                onAddSupplier={handleAddSupplier}
+                onOpenCostingFromRfq={(commodityId, quantityMt, rfqId) => {
+                  setCostingSeed({ commodityId, quantityMt, rfqId });
+                  setWorkspaceTab('costing');
+                }}
+                onSubmitCostingApproval={handleSubmitCostingApproval}
+                onDecideApproval={handleDecideApproval}
+                onRetryJob={handleRetryJob}
+                contacts={contacts}
+                orders={orders}
+                catalogItems={catalogItems}
+                connectedApps={connectedApps}
+                currentUser={currentUser}
+                gasConfig={gasConfig}
+                serverGasConfigured={serverGasConfigured}
+                directWorkbook={directWorkbook}
+                onGasConfigChange={handleGasConfigChange}
+                onDirectWorkbookChange={handleDirectWorkbookChange}
+                onLogGasAudit={(action, entityId, details) =>
+                  appendAudit(action, entityId, 'AI_GOVERNANCE', details)
+                }
+                onSignOut={handleSignOut}
+                onAddContact={handleAddContact}
+                onLogContactActivity={handleLogContactActivity}
+                onSaveRfqToContacts={handleSaveRfqToContacts}
+                onPublishCatalogItem={handlePublishCatalogItem}
+                onUpdateCatalogStock={handleUpdateCatalogStock}
+                onToggleCatalogPublish={handleToggleCatalogPublish}
+                onDeleteCatalogItem={handleDeleteCatalogItem}
+                onSaveConnectedApp={handleSaveConnectedApp}
+                onAddConnectedApp={handleAddConnectedApp}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+
+      {!isStandaloneShell && (
+        <SiteFooter
+          onOpenPortal={openPortalOrLogin}
+          onOpenWorkspace={() => openWorkspace('overview')}
         />
       )}
 
@@ -1162,8 +1235,7 @@ function ComoviaApp() {
             if (!currentUser) {
               setCurrentUser(widgetUser);
             }
-            setMode(widgetUser.audience === 'internal' ? 'workspace' : 'portal');
-            window.scrollTo({ top: 0, behavior: 'auto' });
+            navigate(widgetUser.audience === 'internal' ? '/workspace' : '/portal');
           }}
         />
       )}
@@ -1173,8 +1245,12 @@ function ComoviaApp() {
 
 export default function App() {
   return (
-    <LanguageProvider>
-      <ComoviaApp />
-    </LanguageProvider>
+    <MotionConfig reducedMotion="user">
+      <LanguageProvider>
+        <BrowserRouter>
+          <ComoviaAppRouter />
+        </BrowserRouter>
+      </LanguageProvider>
+    </MotionConfig>
   );
 }

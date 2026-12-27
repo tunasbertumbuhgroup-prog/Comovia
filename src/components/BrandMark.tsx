@@ -9,13 +9,12 @@ interface MarkProps {
 
 /**
  * Cropped official C-globe + golden arrow emblem extracted via CSS framing
- * directly from the official COMOVIA® PNG asset (1536x1024) so it stays
- * razor-sharp in compact headers with zero text peeking below the mark.
+ * directly from the official COMOVIA® PNG asset (1536x1024).
  */
-export const ComoviaEmblem: React.FC<MarkProps> = ({ className = 'h-9' }) => {
+export const ComoviaEmblem: React.FC<MarkProps> = ({ className = 'h-8' }) => {
   return (
     <span
-      className={`relative inline-block shrink-0 overflow-hidden select-none bg-white ${className}`}
+      className={`relative inline-block shrink-0 overflow-hidden select-none bg-[#FAF9F6] ${className}`}
       style={{ aspectRatio: '811 / 465' }}
       aria-hidden="true"
     >
@@ -37,28 +36,23 @@ export const ComoviaEmblem: React.FC<MarkProps> = ({ className = 'h-9' }) => {
 
 interface HeaderBrandProps {
   showSubtitle?: boolean;
-  onClick?: () => void;
 }
 
 export const ComoviaHeaderBrand: React.FC<HeaderBrandProps> = ({
-  showSubtitle = true,
+  showSubtitle = false,
 }) => {
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0">
-      <ComoviaEmblem className="h-9 sm:h-10" />
-      <span className="flex flex-col leading-none">
-        <span className="inline-flex items-start font-display text-[22px] sm:text-2xl font-bold tracking-[0.06em] text-[#7A0913]">
-          COMOVI<span className="text-[#C18B28]">A</span>
-          <sup className="ml-0.5 mt-0.5 text-[9px] font-sans font-semibold text-[#7A0913]">
-            ®
-          </sup>
-        </span>
-        {showSubtitle && (
-          <span className="mt-0.5 hidden sm:block text-[8.5px] font-semibold tracking-[0.14em] uppercase text-[#334155]">
-            Global Commodity Partner
-          </span>
-        )}
+    <span className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0">
+      <ComoviaEmblem className="h-7 sm:h-8" />
+      <span className="inline-flex items-start font-display text-[22px] sm:text-2xl font-semibold tracking-[0.07em] text-[#1C1C1E] leading-none">
+        COMOVI<span className="text-[#6B1D2F]">A</span>
+        <sup className="ml-0.5 mt-0.5 font-sans text-[9px] font-semibold text-[#5A5A60]">
+          ®
+        </sup>
       </span>
+      {showSubtitle && (
+        <span className="sr-only">Global Commodity Partner — PT TUNAS BERTUMBUH GROUP</span>
+      )}
     </span>
   );
 };
@@ -68,7 +62,7 @@ export const ComoviaFullLogo: React.FC<{ className?: string }> = ({
 }) => (
   <img
     src={COMOVIA_LOGO_SRC}
-    alt="COMOVIA® — Global Commodity Partner, a brand of PT. Tunas Bertumbuh Group"
+    alt="COMOVIA — A brand of PT TUNAS BERTUMBUH GROUP"
     className={`object-contain mix-blend-multiply ${className}`}
   />
 );
@@ -78,7 +72,7 @@ export const TbgFullLogo: React.FC<{ className?: string }> = ({
 }) => (
   <img
     src={TBG_LOGO_SRC}
-    alt="PT. Tunas Bertumbuh Group"
+    alt="PT TUNAS BERTUMBUH GROUP"
     className={`object-contain mix-blend-multiply ${className}`}
   />
 );
@@ -87,7 +81,7 @@ export const TbgEmblemBadge: React.FC<{ className?: string }> = ({
   className = 'h-8 w-8',
 }) => (
   <span
-    className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-sm bg-white p-0.5 ring-1 ring-black/10 ${className}`}
+    className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-sm bg-white p-0.5 ring-1 ring-[#E5E2DC] ${className}`}
     aria-hidden="true"
   >
     <img

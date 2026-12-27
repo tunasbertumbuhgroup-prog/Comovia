@@ -181,21 +181,21 @@ export const BuyerRfqForm: React.FC<Props> = ({
 
   if (submittedResult) {
     return (
-      <div className="rounded-sm border border-[#0E1525]/15 bg-white p-8 sm:p-10">
+      <div className="rounded-sm border border-[#E5E2DC] bg-white p-8 sm:p-10">
         <div className="flex items-start gap-4">
           <CheckCircle2 className="h-7 w-7 shrink-0 text-[#15803D]" aria-hidden="true" />
           <div>
-            <h3 className="font-display text-3xl font-semibold text-[#0B1220]">
+            <h3 className="font-display text-3xl font-semibold text-[#1C1C1E]">
               {t.rfq.successTitle}
             </h3>
-            <p className="mt-2 text-sm text-[#334155]">
+            <p className="mt-2 text-sm text-[#5A5A60]">
               Reference ID:{' '}
-              <span className="font-mono font-semibold text-[#7A1F33]">
+              <span className="font-mono font-semibold text-[#6B1D2F]">
                 {submittedResult.record.recordId}
               </span>{' '}
               · Org: <span className="font-mono text-xs">{submittedResult.record.orgId}</span>
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-[#475569]">
+            <p className="mt-3 text-sm leading-relaxed text-[#5A5A60]">
               {submittedResult.offlineQueued
                 ? 'Your connection is offline. This RFQ has been queued securely in IndexedDB and will sync automatically when connectivity returns.'
                 : 'Your inquiry has been logged in the demonstration workspace RFQ pipeline and routed for AI triage & mandatory human commercial review.'}
@@ -204,7 +204,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onOpenWorkspace}
-                className="inline-flex items-center gap-2 rounded-sm bg-[#0B1220] px-5 py-2.5 text-xs font-semibold text-[#F8F8F6] hover:bg-[#131D31]"
+                className="inline-flex items-center gap-2 rounded-sm bg-[#1C1C1E] px-5 py-2.5 text-xs font-semibold text-[#FAF9F6] hover:bg-[#3A3A3D]"
               >
                 <span>View in Workspace RFQ Pipeline</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -212,7 +212,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setSubmittedResult(null)}
-                className="rounded-sm border border-[#0E1525]/20 px-4 py-2.5 text-xs font-semibold text-[#0E1525] hover:bg-[#F1F2F4]"
+                className="rounded-sm border border-[#E5E2DC] px-4 py-2.5 text-xs font-semibold text-[#1C1C1E] hover:bg-[#F4F2ED]"
               >
                 {t.rfq.reset}
               </button>
@@ -224,27 +224,27 @@ export const BuyerRfqForm: React.FC<Props> = ({
   }
 
   const inputClass =
-    'mt-1.5 w-full rounded-sm border border-[#0E1525]/15 bg-[#F8F8F6] px-3.5 py-2.5 text-sm text-[#0E1525] placeholder:text-[#64748B] focus:border-[#B89348] focus:bg-white focus:outline-none transition-colors';
+    'mt-1.5 w-full rounded-sm border border-[#E5E2DC] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#1C1C1E] placeholder:text-[#5A5A60]/70 focus:border-[#6B1D2F] focus:bg-white focus:outline-none transition-colors';
 
   return (
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="rounded-sm border border-[#0E1525]/15 bg-white p-6 sm:p-8 lg:p-10"
+      className="rounded-sm border border-[#E5E2DC] bg-white p-6 sm:p-8 lg:p-10"
     >
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#0E1525]/10 pb-4">
-        <p className="text-xs font-medium text-[#475569]">
-          Permanent ID assigned on submit · Org <span className="font-mono">ORG-TBG-COMOVIA</span>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E2DC] pb-4">
+        <p className="text-xs font-medium text-[#5A5A60]">
+          Permanent ID assigned on submit · Org <span className="font-mono text-[#1C1C1E]">ORG-TBG-COMOVIA</span>
         </p>
-        <div className="flex items-center gap-2 text-xs text-[#64748B]">
+        <div className="flex items-center gap-2 text-xs text-[#5A5A60]">
           {!isOnline ? (
             <>
-              <CloudOff className="h-3.5 w-3.5 text-[#B45309]" aria-hidden="true" />
-              <span className="text-[#B45309] font-medium">{t.rfq.offlineQueued}</span>
+              <CloudOff className="h-3.5 w-3.5 text-[#6B1D2F]" aria-hidden="true" />
+              <span className="text-[#6B1D2F] font-medium">{t.rfq.offlineQueued}</span>
             </>
           ) : draftSavedAt ? (
             <>
-              <Save className="h-3.5 w-3.5 text-[#9B7B3A]" aria-hidden="true" />
+              <Save className="h-3.5 w-3.5 text-[#6B1D2F]" aria-hidden="true" />
               <span>{t.rfq.draftSaved}</span>
             </>
           ) : null}
@@ -253,7 +253,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div>
-          <label htmlFor="rfq-company" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-company" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.company} *
           </label>
           <input
@@ -268,14 +268,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
             className={inputClass}
           />
           {errors.companyName && (
-            <p className="mt-1 text-xs text-[#B91C1C]" role="alert">
+            <p className="mt-1 text-xs text-[#6B1D2F]" role="alert">
               {errors.companyName}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="rfq-contact" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-contact" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.contact} *
           </label>
           <input
@@ -290,14 +290,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
             className={inputClass}
           />
           {errors.contactName && (
-            <p className="mt-1 text-xs text-[#B91C1C]" role="alert">
+            <p className="mt-1 text-xs text-[#6B1D2F]" role="alert">
               {errors.contactName}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="rfq-email" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-email" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.email} *
           </label>
           <input
@@ -312,14 +312,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
             className={inputClass}
           />
           {errors.email && (
-            <p className="mt-1 text-xs text-[#B91C1C]" role="alert">
+            <p className="mt-1 text-xs text-[#6B1D2F]" role="alert">
               {errors.email}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="rfq-phone" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-phone" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.phone}
           </label>
           <input
@@ -333,7 +333,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
         </div>
 
         <div>
-          <label htmlFor="rfq-commodity" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-commodity" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.commodity} *
           </label>
           <select
@@ -352,7 +352,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="rfq-qty" className="block text-xs font-semibold text-[#0E1525]">
+            <label htmlFor="rfq-qty" className="block text-xs font-semibold text-[#1C1C1E]">
               {t.rfq.quantity} *
             </label>
             <input
@@ -368,14 +368,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
               className={`${inputClass} font-mono tabular-nums`}
             />
             {errors.quantityMt && (
-              <p className="mt-1 text-xs text-[#B91C1C]" role="alert">
+              <p className="mt-1 text-xs text-[#6B1D2F]" role="alert">
                 {errors.quantityMt}
               </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="rfq-incoterm" className="block text-xs font-semibold text-[#0E1525]">
+            <label htmlFor="rfq-incoterm" className="block text-xs font-semibold text-[#1C1C1E]">
               {t.rfq.incoterm} *
             </label>
             <select
@@ -392,7 +392,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
         </div>
 
         <div>
-          <label htmlFor="rfq-country" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-country" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.country} *
           </label>
           <input
@@ -407,14 +407,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
             className={inputClass}
           />
           {errors.country && (
-            <p className="mt-1 text-xs text-[#B91C1C]" role="alert">
+            <p className="mt-1 text-xs text-[#6B1D2F]" role="alert">
               {errors.country}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="rfq-port" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-port" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.destinationPort} {incoterm !== 'EXW' ? '*' : ''}
           </label>
           <input
@@ -429,14 +429,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
             className={inputClass}
           />
           {errors.destinationPort && (
-            <p className="mt-1 text-xs text-[#B91C1C]" role="alert">
+            <p className="mt-1 text-xs text-[#6B1D2F]" role="alert">
               {errors.destinationPort}
             </p>
           )}
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor="rfq-date" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-date" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.targetDelivery}
           </label>
           <input
@@ -449,7 +449,7 @@ export const BuyerRfqForm: React.FC<Props> = ({
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor="rfq-notes" className="block text-xs font-semibold text-[#0E1525]">
+          <label htmlFor="rfq-notes" className="block text-xs font-semibold text-[#1C1C1E]">
             {t.rfq.notes}
           </label>
           <textarea
@@ -463,14 +463,14 @@ export const BuyerRfqForm: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-[#0E1525]/10 pt-6">
-        <p className="max-w-md text-xs leading-relaxed text-[#64748B]">
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E2DC] pt-6">
+        <p className="max-w-md text-xs leading-relaxed text-[#5A5A60]">
           No automated commercial commitment is issued. Every quotation undergoes deterministic costing verification and human approval.
         </p>
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-sm bg-[#7A1F33] px-6 py-3 text-xs font-semibold text-[#F8F8F6] hover:bg-[#932A41] disabled:opacity-60 transition-colors"
+          className="inline-flex items-center gap-2 rounded-sm bg-[#6B1D2F] px-6 py-3 text-xs font-semibold text-[#FAF9F6] hover:bg-[#521422] disabled:opacity-60 transition-colors"
         >
           <span>{submitting ? 'Recording RFQ...' : t.rfq.submit}</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
