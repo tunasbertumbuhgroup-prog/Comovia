@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { AI_AGENTS, ORG_ID, SEED_COMMODITIES } from './data/seedData';
@@ -47,22 +47,45 @@ import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
 import { HomePage } from './pages/HomePage';
-import { CommoditiesPage } from './pages/CommoditiesPage';
-import { QualityPage } from './pages/QualityPage';
-import { AboutPage } from './pages/AboutPage';
-import { ContactRfqPage } from './pages/ContactRfqPage';
-import {
-  BusinessModelPage,
-  BuyersPage,
-  SuppliersPage,
-} from './pages/EcosystemRolePages';
-import { WorkspaceShell, type WorkspaceTab } from './components/workspace/WorkspaceShell';
-import { PortalLoginModal } from './components/PortalLoginModal';
-import { PortalDashboard } from './components/PortalDashboard';
-import { OrderModal, type OrderModalTarget } from './components/OrderModal';
+import type { WorkspaceTab } from './components/workspace/WorkspaceShell';
+import type { OrderModalTarget } from './components/OrderModal';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { auth } from './lib/firebase';
 import { signOutAll } from './services/multiAuth';
+
+const CommoditiesPage = React.lazy(() =>
+  import('./pages/CommoditiesPage').then((m) => ({ default: m.CommoditiesPage }))
+);
+const QualityPage = React.lazy(() =>
+  import('./pages/QualityPage').then((m) => ({ default: m.QualityPage }))
+);
+const AboutPage = React.lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const ContactRfqPage = React.lazy(() =>
+  import('./pages/ContactRfqPage').then((m) => ({ default: m.ContactRfqPage }))
+);
+const BusinessModelPage = React.lazy(() =>
+  import('./pages/EcosystemRolePages').then((m) => ({ default: m.BusinessModelPage }))
+);
+const BuyersPage = React.lazy(() =>
+  import('./pages/EcosystemRolePages').then((m) => ({ default: m.BuyersPage }))
+);
+const SuppliersPage = React.lazy(() =>
+  import('./pages/EcosystemRolePages').then((m) => ({ default: m.SuppliersPage }))
+);
+const WorkspaceShell = React.lazy(() =>
+  import('./components/workspace/WorkspaceShell').then((m) => ({ default: m.WorkspaceShell }))
+);
+const PortalDashboard = React.lazy(() =>
+  import('./components/PortalDashboard').then((m) => ({ default: m.PortalDashboard }))
+);
+const PortalLoginModal = React.lazy(() =>
+  import('./components/PortalLoginModal').then((m) => ({ default: m.PortalLoginModal }))
+);
+const OrderModal = React.lazy(() =>
+  import('./components/OrderModal').then((m) => ({ default: m.OrderModal }))
+);
 import { OfflineBanner } from './components/OfflineBanner';
 import { FloatingAccountWidget } from './components/FloatingAccountWidget';
 import { ComoviaFullLogo } from './components/BrandMark';
@@ -1081,8 +1104,17 @@ function ComoviaAppRouter() {
       )}
 
       <main>
-        <Routes>
-          <Route path="/" element={<HomePage onOpenLogin={handleOpenLogin} />} />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[60vh] items-center justify-center bg-[#FAF9F6] px-4">
+              <p className="text-xs font-medium tracking-[0.1em] uppercase text-[#5A5A60]">
+                Loading…
+              </p>
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<HomePage onOpenLogin={handleOpenLogin} />} />
           <Route
             path="/commodities"
             element={
@@ -1190,8 +1222,9 @@ function ComoviaAppRouter() {
               />
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
 
       {!isStandaloneShell && (
@@ -1201,28 +1234,36 @@ function ComoviaAppRouter() {
         />
       )}
 
-      <PortalLoginModal
-        open={loginOpen}
-        initialAudience={loginAudience}
-        onClose={() => setLoginOpen(false)}
-        onSignIn={handleSignIn}
-      />
+      {loginOpen && (
+        <Suspense fallback={null}>
+          <PortalLoginModal
+            open={loginOpen}
+            initialAudience={loginAudience}
+            onClose={() => setLoginOpen(false)}
+            onSignIn={handleSignIn}
+          />
+        </Suspense>
+      )}
 
-      <OrderModal
-        target={orderTarget}
-        defaultBuyer={
-          currentUser
-            ? {
-                name: currentUser.name,
-                companyName: currentUser.companyName,
-                email: currentUser.email,
-                phone: currentUser.phone,
-              }
-            : undefined
-        }
-        onClose={() => setOrderTarget(null)}
-        onSubmitOrder={handleSubmitOrder}
-      />
+      {orderTarget && (
+        <Suspense fallback={null}>
+          <OrderModal
+            target={orderTarget}
+            defaultBuyer={
+              currentUser
+                ? {
+                    name: currentUser.name,
+                    companyName: currentUser.companyName,
+                    email: currentUser.email,
+                    phone: currentUser.phone,
+                  }
+                : undefined
+            }
+            onClose={() => setOrderTarget(null)}
+            onSubmitOrder={handleSubmitOrder}
+          />
+        </Suspense>
+      )}
 
       <OfflineBanner pendingOutboxCount={pendingOutboxCount} onSyncNow={syncOfflineOutbox} />
 

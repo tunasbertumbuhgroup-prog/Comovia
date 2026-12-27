@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import {
   LayoutDashboard,
   FileText,
@@ -45,20 +45,50 @@ import { getWorkspaceText } from '../../i18n/workspaceText';
 import { LanguageSelector } from '../LanguageSelector';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { ComoviaHeaderBrand, TbgEmblemBadge } from '../BrandMark';
-import { WorkspaceOverview } from './WorkspaceOverview';
-import { RfqManagementView } from './RfqManagementView';
-import { SupplierManagementView } from './SupplierManagementView';
-import { CostingCalculatorView } from './CostingCalculatorView';
-import { AiAgentCenterView } from './AiAgentCenterView';
-import { AutomationApprovalView } from './AutomationApprovalView';
-import { DataLayerView } from './DataLayerView';
-import { ContactsCrmView } from './ContactsCrmView';
-import { CatalogUploadView } from './CatalogUploadView';
-import { IntegrationsHubView } from './IntegrationsHubView';
-import { GoogleDriveView } from './GoogleDriveView';
-import { GoogleSheetsView } from './GoogleSheetsView';
-import { GoogleWorkspaceSuiteView, type SuiteSubTab } from './GoogleWorkspaceSuiteView';
-import { TradePortsMapView } from './TradePortsMapView';
+import type { SuiteSubTab } from './GoogleWorkspaceSuiteView';
+
+const WorkspaceOverview = React.lazy(() =>
+  import('./WorkspaceOverview').then((m) => ({ default: m.WorkspaceOverview }))
+);
+const RfqManagementView = React.lazy(() =>
+  import('./RfqManagementView').then((m) => ({ default: m.RfqManagementView }))
+);
+const SupplierManagementView = React.lazy(() =>
+  import('./SupplierManagementView').then((m) => ({ default: m.SupplierManagementView }))
+);
+const CostingCalculatorView = React.lazy(() =>
+  import('./CostingCalculatorView').then((m) => ({ default: m.CostingCalculatorView }))
+);
+const AiAgentCenterView = React.lazy(() =>
+  import('./AiAgentCenterView').then((m) => ({ default: m.AiAgentCenterView }))
+);
+const AutomationApprovalView = React.lazy(() =>
+  import('./AutomationApprovalView').then((m) => ({ default: m.AutomationApprovalView }))
+);
+const DataLayerView = React.lazy(() =>
+  import('./DataLayerView').then((m) => ({ default: m.DataLayerView }))
+);
+const ContactsCrmView = React.lazy(() =>
+  import('./ContactsCrmView').then((m) => ({ default: m.ContactsCrmView }))
+);
+const CatalogUploadView = React.lazy(() =>
+  import('./CatalogUploadView').then((m) => ({ default: m.CatalogUploadView }))
+);
+const IntegrationsHubView = React.lazy(() =>
+  import('./IntegrationsHubView').then((m) => ({ default: m.IntegrationsHubView }))
+);
+const GoogleDriveView = React.lazy(() =>
+  import('./GoogleDriveView').then((m) => ({ default: m.GoogleDriveView }))
+);
+const GoogleSheetsView = React.lazy(() =>
+  import('./GoogleSheetsView').then((m) => ({ default: m.GoogleSheetsView }))
+);
+const GoogleWorkspaceSuiteView = React.lazy(() =>
+  import('./GoogleWorkspaceSuiteView').then((m) => ({ default: m.GoogleWorkspaceSuiteView }))
+);
+const TradePortsMapView = React.lazy(() =>
+  import('./TradePortsMapView').then((m) => ({ default: m.TradePortsMapView }))
+);
 import type {
   DirectWorkbookConfig,
   SavedAppsScriptConfig,
@@ -396,7 +426,14 @@ export const WorkspaceShell: React.FC<Props> = (props) => {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
-          {props.activeTab === 'overview' && (
+          <Suspense
+            fallback={
+              <div className="rounded-sm border border-[#0E1525]/10 bg-white p-8 text-xs text-[#475569]">
+                Loading workspace module…
+              </div>
+            }
+          >
+            {props.activeTab === 'overview' && (
             <WorkspaceOverview
               role={props.role}
               rfqs={props.rfqs}
@@ -505,6 +542,7 @@ export const WorkspaceShell: React.FC<Props> = (props) => {
               onLogAudit={props.onLogGasAudit}
             />
           )}
+          </Suspense>
         </main>
       </div>
     </div>

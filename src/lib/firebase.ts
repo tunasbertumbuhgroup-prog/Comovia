@@ -6,30 +6,28 @@ import {
   getFirestore,
   initializeFirestore,
   type Firestore,
-  type FirestoreSettings,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  createConnectionChecker,
+  type ConnectionHealthState,
+  type ConnectionStatus,
+} from './connectionHealth';
+
+export type { ConnectionHealthState, ConnectionStatus };
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // Pass explicit firestoreDatabaseId (never rely on "(default)").
-// Disable Fetch streaming (buffering proxies/CDNs break WebChannel chunked streams)
-// and enable automatic long-polling detection for restricted networks.
+// Use public FirestoreSettings API only; Firebase SDK 13.5.1 / @firebase/firestore 4.21.0
+// already enables experimentalAutoDetectLongPolling by default.
 const PROVISIONED_DB_ID = 'ai-studio-comoviaglobaltra-8417c66a-69a2-498d-9cff-bbfc9cdc0b27';
 const configWithDb = firebaseConfig as typeof firebaseConfig & { firestoreDatabaseId?: string };
 const targetDatabaseId = configWithDb.firestoreDatabaseId || PROVISIONED_DB_ID;
 
-type ExtendedFirestoreSettings = FirestoreSettings & {
-  useFetchStreams?: boolean;
-};
-
 function createFirestoreInstance(): Firestore {
-  const settings: ExtendedFirestoreSettings = {
-    experimentalAutoDetectLongPolling: true,
-    useFetchStreams: false,
-  };
   try {
-    return initializeFirestore(app, settings, targetDatabaseId);
+    return initializeFirestore(app, {}, targetDatabaseId);
   } catch {
     return getFirestore(app, targetDatabaseId);
   }
@@ -102,29 +100,40 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-let connectionTested = false;
+// Connection health monitor:
+// - Limits UI/caller wait to 8.5s via Promise.race (note: Web SDK getDocFromServer has no native AbortSignal).
+// - Ignores stale responses safely and blocks overlapping probes.
+// - Retries only transient/network failures up to 3 attempts; never retries permission-denied or auth errors.
+const connectionChecker = createConnectionChecker({
+  probe: () => getDocFromServer(doc(db, 'test', 'connection')),
+  timeoutMs: 8500,
+  maxAttempts: 3,
+  baseBackoffMs: 700,
+});
 
-export async function testConnection(): Promise<void> {
-  if (connectionTested || typeof window === 'undefined') return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    window.addEventListener(
-      'online',
-      () => {
-        void testConnection();
-      },
-      { once: true }
-    );
-    return;
+export function getConnectionHealth(): ConnectionHealthState {
+  return connectionChecker.getState();
+}
+
+export function subscribeConnectionHealth(
+  listener: (state: ConnectionHealthState) => void
+): () => void {
+  return connectionChecker.subscribe(listener);
+}
+
+let initialCheckTriggered = false;
+
+export async function testConnection(options?: { force?: boolean }): Promise<ConnectionHealthState> {
+  if (typeof window === 'undefined') return connectionChecker.getState();
+  if (!options?.force && initialCheckTriggered) {
+    return connectionChecker.getState();
   }
-  connectionTested = true;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline')) {
-      console.warn('Firestore connection check deferred while network reconnects:', msg);
-    }
+  initialCheckTriggered = true;
+  const state = await connectionChecker.check();
+  if (state.status === 'unavailable' && state.lastErrorMessage?.includes('the client is offline')) {
+    console.warn('Firestore connection check unavailable while offline:', state.lastErrorMessage);
   }
+  return state;
 }
 
 function scheduleConnectionCheck() {
@@ -139,6 +148,13 @@ function scheduleConnectionCheck() {
 }
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    void testConnection({ force: true });
+  });
+  window.addEventListener('offline', () => {
+    connectionChecker.markOffline();
+  });
+
   if (document.readyState === 'complete') {
     scheduleConnectionCheck();
   } else {
